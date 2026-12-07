@@ -1,79 +1,122 @@
-// Test für HomeView: fetch wird gemockt, also nicht echt ans Backend geschickt.
-// Geprüft wird, ob die Liste nach dem Laden erscheint, ob ein Fehler sichtbar wird
-// und ob ein neu gespeicherter Eintrag oben in der Liste landet.
+// Test für HomeView: fetch und Okta werden gemockt.
+// Geprüft wird das Laden von Trainings und Übungen, Fehler, Anlegen, Bearbeiten und Löschen.
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import HomeView from '../HomeView.vue'
 import WorkoutItem from '@/components/WorkoutItem.vue'
+import WorkoutForm from '@/components/WorkoutForm.vue'
+import { exercises, jsonResponse, workout } from '@/test/fixtures'
+
+vi.mock('@/auth/okta', () => ({
+  getAccessToken: () => 'test-token',
+  getUserName: async () => 'Alice',
+  signOut: vi.fn<() => Promise<void>>(),
+}))
+
+// Antwortet je nach Adresse und Methode wie das Backend.
+function backend(workouts: unknown[], extra: Record<string, unknown> = {}) {
+  return vi.fn<(url: string, init?: RequestInit) => Promise<unknown>>(async (url, init) => {
+    const key = `${init?.method ?? 'GET'} ${new URL(url).pathname}`
+    if (key in extra) return extra[key]
+    if (key === 'GET /workouts') return jsonResponse(200, workouts)
+    if (key === 'GET /exercises') return jsonResponse(200, exercises)
+    return jsonResponse(500)
+  })
+}
 
 describe('HomeView', () => {
-  // Nach jedem Test den gemockten fetch wieder entfernen, damit sich Tests nicht gegenseitig beeinflussen.
   afterEach(() => {
     vi.unstubAllGlobals()
   })
 
-  it('zeigt die drei Einträge aus dem Backend als Listenpunkte', async () => {
-    // Antwort, die so aussieht, als käme sie vom Backend.
-    const entries = [
-      { id: 1, date: '2026-10-05', exercise: 'Bench Press', weightKg: 60, reps: 8 },
-      { id: 2, date: '2026-10-05', exercise: 'Squat', weightKg: 80, reps: 5 },
-      { id: 3, date: '2026-10-07', exercise: 'Deadlift', weightKg: 100, reps: 5 },
-    ]
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => entries }))
-
-    const wrapper = mount(HomeView)
-    // Wartet, bis der fetch-Aufruf und das Rendern abgeschlossen sind.
-    await flushPromises()
-
-    expect(wrapper.findAll('li')).toHaveLength(3)
-    expect(wrapper.findAllComponents(WorkoutItem)).toHaveLength(3)
-    expect(wrapper.text()).toContain('Deadlift')
-  })
-
-  it('zeigt eine Fehlermeldung, wenn das Backend mit 500 antwortet', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 500 }))
+  it('zeigt die Trainings aus dem Backend und den Namen des Nutzers', async () => {
+    vi.stubGlobal('fetch', backend([workout(2, '2026-10-06'), workout(1, '2026-10-05')]))
 
     const wrapper = mount(HomeView)
     await flushPromises()
 
-    expect(wrapper.text()).toContain('Fehler beim Laden')
-    expect(wrapper.findAll('li')).toHaveLength(0)
+    expect(wrapper.findAllComponents(WorkoutItem)).toHaveLength(2)
+    expect(wrapper.text()).toContain('Angemeldet als Alice')
+    // Das Formular bekommt die Übungen für das Auswahlfeld
+    expect(wrapper.getComponent(WorkoutForm).props('exercises')).toEqual(exercises)
   })
 
-  it('zeigt "Noch keine Einträge.", wenn das Backend eine leere Liste liefert', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => [] }))
+  it('zeigt eine Fehlermeldung, wenn das Backend mit 401 antwortet', async () => {
+    vi.stubGlobal('fetch', backend([], { 'GET /workouts': jsonResponse(401) }))
 
     const wrapper = mount(HomeView)
     await flushPromises()
 
-    expect(wrapper.text()).toContain('Noch keine Einträge.')
-    expect(wrapper.findAll('li')).toHaveLength(0)
+    expect(wrapper.text()).toContain('Fehler beim Laden: Du bist nicht mehr angemeldet.')
+    expect(wrapper.findComponent(WorkoutForm).exists()).toBe(false)
   })
 
-  it('zeigt den neu gespeicherten Eintrag oben in der Liste', async () => {
-    // Die Antwort auf GET ist leer. Die Antwort auf POST ist der gespeicherte Eintrag mit id.
-    const created = { id: 4, date: '2026-10-24', exercise: 'Deadlift', weightKg: 100, reps: 5 }
-    const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<unknown>>(
-      async (_url, init) => {
-        if (init?.method === 'POST') {
-          return { ok: true, status: 201, json: async () => created }
-        }
-        return { ok: true, status: 200, json: async () => [] }
-      },
+  it('zeigt "Noch keine Trainings.", wenn das Backend eine leere Liste liefert', async () => {
+    vi.stubGlobal('fetch', backend([]))
+
+    const wrapper = mount(HomeView)
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('Noch keine Trainings.')
+  })
+
+  it('sortiert ein neu gespeichertes Training nach Datum ein', async () => {
+    vi.stubGlobal('fetch', backend([workout(2, '2026-10-09'), workout(1, '2026-10-01')]))
+    const wrapper = mount(HomeView)
+    await flushPromises()
+
+    wrapper.getComponent(WorkoutForm).vm.$emit('created', workout(3, '2026-10-05'))
+    await flushPromises()
+
+    const ids = wrapper.findAllComponents(WorkoutItem).map((item) => item.props('workout').id)
+    expect(ids).toEqual([2, 3, 1])
+  })
+
+  it('öffnet beim Klick auf Bearbeiten das Formular mit dieser Einheit und ersetzt sie nach dem Speichern', async () => {
+    // jsdom kann nicht scrollen; ersetzt, damit keine Warnung erscheint
+    vi.stubGlobal('scrollTo', vi.fn())
+    vi.stubGlobal('fetch', backend([workout(1, '2026-10-05')]))
+    const wrapper = mount(HomeView)
+    await flushPromises()
+
+    await wrapper.getComponent(WorkoutItem).get('button').trigger('click') // Bearbeiten
+    expect(wrapper.getComponent(WorkoutForm).props('workout')?.id).toBe(1)
+
+    wrapper
+      .getComponent(WorkoutForm)
+      .vm.$emit('updated', workout(1, '2026-10-05', { note: 'Geändert' }))
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('Geändert')
+    expect(wrapper.getComponent(WorkoutForm).props('workout')).toBeNull()
+  })
+
+  it('entfernt ein Training nach erfolgreichem DELETE', async () => {
+    vi.stubGlobal(
+      'fetch',
+      backend([workout(1, '2026-10-05')], { 'DELETE /workouts/1': jsonResponse(204) }),
     )
-    vi.stubGlobal('fetch', fetchMock)
-
     const wrapper = mount(HomeView)
     await flushPromises()
 
-    await wrapper.get('#workout-exercise').setValue('Deadlift')
-    await wrapper.get('#workout-weight').setValue('100')
-    await wrapper.get('#workout-reps').setValue('5')
-    await wrapper.get('form').trigger('submit')
+    await wrapper.getComponent(WorkoutItem).findAll('button')[1]!.trigger('click') // Löschen
     await flushPromises()
 
-    expect(wrapper.findAll('li')).toHaveLength(1)
-    expect(wrapper.text()).toContain('Deadlift')
-    expect(wrapper.text()).not.toContain('Noch keine Einträge.')
+    expect(wrapper.findAllComponents(WorkoutItem)).toHaveLength(0)
+  })
+
+  it('behält das Training und zeigt einen Fehler, wenn das Löschen fehlschlägt', async () => {
+    vi.stubGlobal(
+      'fetch',
+      backend([workout(1, '2026-10-05')], { 'DELETE /workouts/1': jsonResponse(404) }),
+    )
+    const wrapper = mount(HomeView)
+    await flushPromises()
+
+    await wrapper.getComponent(WorkoutItem).findAll('button')[1]!.trigger('click')
+    await flushPromises()
+
+    expect(wrapper.findAllComponents(WorkoutItem)).toHaveLength(1)
+    expect(wrapper.text()).toContain('Fehler beim Löschen: Der Eintrag wurde nicht gefunden.')
   })
 })

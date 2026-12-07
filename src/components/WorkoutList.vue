@@ -1,25 +1,27 @@
 <script setup lang="ts">
-// Zeigt eine Liste von Trainingseinträgen an. Jeder Eintrag wird mit WorkoutItem gerendert.
+// Zeigt eine Liste von Trainingseinheiten an. Jede Einheit wird mit WorkoutItem gerendert.
 import WorkoutItem from './WorkoutItem.vue'
-import type { WorkoutEntry } from '@/types/WorkoutEntry'
+import type { Workout } from '@/types/workout'
 
-// Die Liste bekommt alle Einträge vom Elternteil über die Prop "entries".
 defineProps<{
-  entries: WorkoutEntry[]
+  workouts: Workout[]
 }>()
 
-const emit = defineEmits<{ delete: [id: number] }>()
-
+// Die Ereignisse der einzelnen Einheiten werden nur nach oben weitergereicht.
+const emit = defineEmits<{
+  edit: [id: number]
+  delete: [id: number]
+}>()
 </script>
 
 <template>
-  <ul>
-    <!-- v-for wiederholt den Listenpunkt für jeden Eintrag. -->
-    <!-- :key gibt jedem Eintrag eine feste ID, damit Vue die Punkte beim Umsortieren richtig zuordnet. -->
+  <ul class="workouts">
+    <!-- :key gibt jeder Einheit eine feste ID, damit Vue die Punkte beim Umsortieren richtig zuordnet. -->
     <WorkoutItem
-      v-for="entry in entries"
-      :key="entry.id"
-      :entry="entry"
+      v-for="workout in workouts"
+      :key="workout.id"
+      :workout="workout"
+      @edit="emit('edit', $event)"
       @delete="emit('delete', $event)"
     />
   </ul>

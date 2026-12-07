@@ -1,21 +1,24 @@
-// Test für WorkoutList: prüft, ob jeder Eintrag als WorkoutItem gerendert wird.
+// Test für WorkoutList: rendert jede Einheit und reicht die Ereignisse nach oben weiter.
 import { describe, it, expect } from 'vitest'
 import { mount } from '@vue/test-utils'
 import WorkoutList from '../WorkoutList.vue'
 import WorkoutItem from '../WorkoutItem.vue'
+import { workout } from '@/test/fixtures'
 
 describe('WorkoutList', () => {
-  it('rendert für jeden Eintrag ein WorkoutItem', () => {
+  it('zeigt für jede Einheit ein WorkoutItem', () => {
     const wrapper = mount(WorkoutList, {
-      props: {
-        entries: [
-          { id: 1, date: '2026-10-05', exercise: 'Bench Press', weightKg: 60, reps: 8 },
-          { id: 2, date: '2026-10-05', exercise: 'Squat', weightKg: 80, reps: 5 },
-        ],
-      },
+      props: { workouts: [workout(1, '2026-10-05'), workout(2, '2026-10-06')] },
     })
-
     expect(wrapper.findAllComponents(WorkoutItem)).toHaveLength(2)
-    expect(wrapper.text()).toContain('Bench Press')
+  })
+
+  it('reicht edit und delete weiter', async () => {
+    const wrapper = mount(WorkoutList, { props: { workouts: [workout(7, '2026-10-05')] } })
+    const item = wrapper.getComponent(WorkoutItem)
+    item.vm.$emit('edit', 7)
+    item.vm.$emit('delete', 7)
+    expect(wrapper.emitted('edit')).toEqual([[7]])
+    expect(wrapper.emitted('delete')).toEqual([[7]])
   })
 })
