@@ -1,0 +1,48 @@
+# CI für das Frontend: Bei jedem Push und Pull Request auf main laufen Lint, Unit-Tests, Typprüfung und Build.
+# Der Workflow braucht kein Backend und keine Secrets; die Tests ersetzen fetch durch Mocks.
+name: Frontend CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+# Nur Lesezugriff auf das Repo, mehr braucht der Workflow nicht
+permissions:
+  contents: read
+
+# Ein neuer Push auf denselben Branch bricht den alten, noch laufenden Durchlauf ab
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint-test-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Code auschecken
+        uses: actions/checkout@v5
+
+      - name: Node.js 24 einrichten (mit npm-Cache)
+        uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+          cache: npm
+
+      - name: Abhängigkeiten installieren (genau nach package-lock.json)
+        run: npm ci
+
+      # Ohne --fix: In CI soll ein Lint-Fehler den Lauf rot machen, nicht still korrigiert werden
+      - name: Lint (Oxlint und ESLint)
+        run: |
+          npx oxlint .
+          npx eslint .
+
+      # "vitest run" läuft einmal durch statt im Watch-Modus
+      - name: Unit-Tests
+        run: npx vitest run
+
+      - name: Typprüfung und Produktions-Build
+        run: npm run build
