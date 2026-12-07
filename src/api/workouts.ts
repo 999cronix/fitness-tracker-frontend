@@ -48,3 +48,12 @@ export async function createWorkout(data: NewWorkoutEntry): Promise<WorkoutEntry
 
   return response.json()
 }
+
+// Löscht einen Eintrag per DELETE {API_URL}/workouts/{id}. Antwort bei Erfolg: 204 ohne Inhalt.
+export async function deleteWorkout(id: number): Promise<void> {
+  const response = await fetch(`${API_URL}/workouts/${id}`, { method: 'DELETE' })
+
+  if (!response.ok) {
+    throw new Error(`Backend antwortet mit Status ${response.status}`)
+  }
+}

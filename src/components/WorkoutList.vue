@@ -7,12 +7,20 @@ import type { WorkoutEntry } from '@/types/WorkoutEntry'
 defineProps<{
   entries: WorkoutEntry[]
 }>()
+
+const emit = defineEmits<{ delete: [id: number] }>()
+
 </script>
 
 <template>
   <ul>
     <!-- v-for wiederholt den Listenpunkt für jeden Eintrag. -->
     <!-- :key gibt jedem Eintrag eine feste ID, damit Vue die Punkte beim Umsortieren richtig zuordnet. -->
-    <WorkoutItem v-for="entry in entries" :key="entry.id" :entry="entry" />
+    <WorkoutItem
+      v-for="entry in entries"
+      :key="entry.id"
+      :entry="entry"
+      @delete="emit('delete', $event)"
+    />
   </ul>
 </template>

@@ -7,8 +7,16 @@ import type { WorkoutEntry } from '@/types/WorkoutEntry'
 defineProps<{
   entry: WorkoutEntry
 }>()
+
+// Meldet nach oben, dass dieser Eintrag gelöscht werden soll (mit seiner id).
+const emit = defineEmits<{
+  delete: [id: number]
+}>()
 </script>
 
 <template>
-  <li>{{ entry.exercise }}: {{ entry.weightKg }} kg, {{ entry.reps }} Wdh. ({{ entry.date }})</li>
+  <li>
+    {{ entry.exercise }}: {{ entry.weightKg }} kg, {{ entry.reps }} Wdh. ({{ entry.date }})
+    <button type="button" @click="emit('delete', entry.id)">Löschen</button>
+  </li>
 </template>

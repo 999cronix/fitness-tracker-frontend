@@ -3,7 +3,7 @@
 import { ref, onMounted } from 'vue'
 import WorkoutList from '@/components/WorkoutList.vue'
 import WorkoutForm from '@/components/WorkoutForm.vue'
-import { fetchWorkouts } from '@/api/workouts'
+import { deleteWorkout, fetchWorkouts } from '@/api/workouts'
 import type { WorkoutEntry } from '@/types/WorkoutEntry'
 
 // ref macht den Wert reaktiv: Ändert sich der Wert, aktualisiert sich die Ansicht automatisch.
@@ -31,6 +31,20 @@ onMounted(async () => {
 function onCreated(entry: WorkoutEntry) {
   entries.value.unshift(entry)
 }
+
+// Eigene Fehlermeldung fürs Löschen, damit die Liste sichtbar bleibt.
+const deleteError = ref<string | null>(null)
+
+// Erst im Backend löschen, dann den Eintrag aus der angezeigten Liste entfernen.
+async function onDelete(id: number) {
+  deleteError.value = null
+  try {
+    await deleteWorkout(id)
+    entries.value = entries.value.filter((entry) => entry.id !== id)
+  } catch (err) {
+    deleteError.value = err instanceof Error ? err.message : 'Unbekannter Fehler'
+  }
+}
 </script>
 
 <template>
@@ -38,12 +52,14 @@ function onCreated(entry: WorkoutEntry) {
   <!-- @created hört auf das Ereignis "created" aus dem Formular und ruft dann onCreated auf. -->
   <!-- Das Formular erscheint erst nach dem Laden. Sonst könnte die geladene Liste einen neuen Eintrag überschreiben. -->
   <WorkoutForm v-if="!loading" @created="onCreated" />
+  <!-- Eigene Zeile vor der v-if-Kette, damit v-else unten weiter zur Kette gehört. -->
+  <p v-if="deleteError" role="alert">Fehler beim Löschen: {{ deleteError }}</p>
   <!-- v-if zeigt den Text nur, solange die Daten geladen werden. -->
   <p v-if="loading">Lade Einträge...</p>
   <!-- v-else-if zeigt die Fehlermeldung, wenn das Laden fehlgeschlagen ist. -->
   <p v-else-if="error">Fehler beim Laden: {{ error }}</p>
   <!-- v-else-if zeigt den Leer-Hinweis, wenn es noch keine Einträge gibt. -->
   <p v-else-if="entries.length === 0">Noch keine Einträge.</p>
-  <!-- v-else zeigt die Liste, wenn Einträge da sind. -->
-  <WorkoutList v-else :entries="entries" />
+  <!-- v-else zeigt die Liste, wenn Einträge da sind. @delete ruft beim Klick auf Löschen onDelete auf. -->
+  <WorkoutList v-else :entries="entries" @delete="onDelete" />
 </template>
