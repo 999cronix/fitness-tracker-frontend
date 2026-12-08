@@ -1,68 +1,129 @@
 <script setup lang="ts">
-// Formular zum Anlegen eines neuen Trainingseintrags. Schickt die Eingaben per createWorkout ans Backend.
-// Nach dem Speichern meldet es den gespeicherten Eintrag per "emit" an die Elternseite (HomeView).
-import { ref } from 'vue'
-import { createWorkout } from '@/api/workouts'
-import type { WorkoutEntry } from '@/types/WorkoutEntry'
+// Formular für eine Trainingseinheit mit mehreren Sätzen.
+// Ohne Prop "workout" legt es eine neue Einheit an (POST), mit Prop bearbeitet es diese Einheit (PUT).
+// Nach dem Speichern meldet es die gespeicherte Einheit per "emit" an die Elternseite (HomeView).
+import { computed, ref } from 'vue'
+import { createWorkout, updateWorkout } from '@/api/workouts'
+import type { Exercise, Workout, WorkoutInput } from '@/types/workout'
 
-// emit schickt ein Ereignis nach oben an die Elternseite. Hier: "created" mit dem gespeicherten Eintrag.
-const emit = defineEmits<{
-  created: [entry: WorkoutEntry]
+// Grenzen wie im Backend
+const MAX_SETS = 50
+const MAX_NOTE_LENGTH = 500
+
+const props = defineProps<{
+  // Übungen für das Auswahlfeld
+  exercises: Exercise[]
+  // Die Einheit, die bearbeitet wird. Fehlt sie, wird eine neue angelegt.
+  workout?: Workout | null
 }>()
+
+const emit = defineEmits<{
+  // created: neue Einheit gespeichert, updated: bestehende Einheit geändert
+  created: [workout: Workout]
+  updated: [workout: Workout]
+  // Bearbeiten abgebrochen
+  cancel: []
+}>()
+
+// Eine Zeile im Formular. Leere Felder sind ein leerer Text, bis der Nutzer etwas einträgt.
+interface SetRow {
+  // Feste Nummer für :key, damit Vue beim Entfernen einer Zeile die richtigen Felder behält
+  key: number
+  exerciseId: number | ''
+  weightKg: number | ''
+  reps: number | ''
+}
 
 // Gibt das heutige Datum als Text "YYYY-MM-DD" zurück, passend zu <input type="date">.
 // Wir nehmen das lokale Datum. toISOString() rechnet auf UTC um und liefert abends oft den falschen Tag.
-// Ausgabe: z.B. "2026-10-24".
 function todayIso(): string {
   const now = new Date()
-  const year = now.getFullYear()
-  // getMonth() beginnt bei 0 (Januar), deshalb +1. padStart füllt einstellige Zahlen mit einer 0 auf.
   const month = String(now.getMonth() + 1).padStart(2, '0')
   const day = String(now.getDate()).padStart(2, '0')
-  return `${year}-${month}-${day}`
+  return `${now.getFullYear()}-${month}-${day}`
 }
 
 // Heute ist der Standardwert im Datumsfeld und zugleich der späteste erlaubte Tag.
 const today = todayIso()
+const isEdit = computed(() => props.workout != null)
 
-// ref speichert einen Wert, der sich ändern kann. v-model verbindet ihn mit einem Eingabefeld:
-// tippt der Nutzer, ändert sich der Wert, und ändert sich der Wert, ändert sich das Feld.
-// Bei Zahlenfeldern steht hier meist eine Zahl. Ist das Feld leer, bleibt der Wert ein leerer Text.
-const exercise = ref('')
-const weightKg = ref<number | string>('')
-const reps = ref<number | string>('')
-const date = ref(today)
+let nextKey = 0
+function newRow(
+  exerciseId: number | '' = '',
+  weightKg: number | '' = '',
+  reps: number | '' = '',
+): SetRow {
+  nextKey += 1
+  return { key: nextKey, exerciseId, weightKg, reps }
+}
 
-// Meldungen für den Nutzer: successMessage bei Erfolg, errorMessage bei Fehler.
+// Startwerte: beim Bearbeiten aus der Einheit, sonst ein leerer Satz.
+// HomeView setzt beim Wechsel der Einheit ein neues :key, dann startet das Formular neu.
+const date = ref(props.workout?.date ?? today)
+const note = ref(props.workout?.note ?? '')
+const sets = ref<SetRow[]>(
+  props.workout
+    ? props.workout.sets.map((s) => newRow(s.exerciseId, s.weightKg, s.reps))
+    : [newRow()],
+)
+
 const successMessage = ref('')
 const errorMessage = ref('')
 // true, solange gerade gespeichert wird. Dann ist der Button gesperrt, damit nichts doppelt gesendet wird.
 const sending = ref(false)
 
+// Neuer Satz übernimmt Übung und Gewicht vom letzten Satz, das spart Tipparbeit.
+function addSet() {
+  const last = sets.value[sets.value.length - 1]
+  sets.value.push(newRow(last?.exerciseId ?? '', last?.weightKg ?? '', last?.reps ?? ''))
+}
+
+function removeSet(key: number) {
+  sets.value = sets.value.filter((row) => row.key !== key)
+}
+
 // Prüft, ob ein Wert eine echte Zahl im erlaubten Bereich ist.
-// Eingabe: der Wert aus dem Feld und die untere und obere Grenze. Ausgabe: true oder false.
-function isNumberInRange(value: number | string, min: number, max: number): boolean {
+function isNumberInRange(value: number | '', min: number, max: number): value is number {
   return typeof value === 'number' && !Number.isNaN(value) && value >= min && value <= max
 }
 
-// Prüft alle Eingaben vor dem Senden. Ausgabe: true, wenn alles passt.
-// Die Übung darf nicht nur aus Leerzeichen bestehen. Wiederholungen müssen ganze Zahlen sein.
-function isInputValid(): boolean {
+function isRowValid(row: SetRow): boolean {
   return (
-    exercise.value.trim() !== '' &&
-    isNumberInRange(weightKg.value, 0, 1000) &&
-    isNumberInRange(reps.value, 1, 1000) &&
-    Number.isInteger(reps.value)
+    typeof row.exerciseId === 'number' &&
+    isNumberInRange(row.weightKg, 0, 1000) &&
+    isNumberInRange(row.reps, 1, 1000) &&
+    Number.isInteger(row.reps)
   )
 }
 
-// Speichert den Eintrag. Ablauf: prüfen, senden, bei Erfolg melden und Felder leeren.
-// Bei Fehler bleiben die Eingaben stehen, damit der Nutzer sie korrigieren kann.
+// Prüft alle Eingaben vor dem Senden. Ausgabe: true, wenn alles passt.
+function isInputValid(): boolean {
+  return (
+    date.value !== '' &&
+    note.value.length <= MAX_NOTE_LENGTH &&
+    sets.value.length >= 1 &&
+    sets.value.length <= MAX_SETS &&
+    sets.value.every(isRowValid)
+  )
+}
+
+// Baut aus den Feldern die Daten für das Backend. Nur aufrufen, nachdem isInputValid() true war.
+function toInput(): WorkoutInput {
+  return {
+    date: date.value,
+    note: note.value.trim() === '' ? null : note.value.trim(),
+    sets: sets.value.map((row) => ({
+      exerciseId: Number(row.exerciseId),
+      weightKg: Number(row.weightKg),
+      reps: Number(row.reps),
+    })),
+  }
+}
+
+// Speichert die Einheit. Bei Fehler bleiben die Eingaben stehen, damit der Nutzer sie korrigieren kann.
 async function save() {
   successMessage.value = ''
   errorMessage.value = ''
-
-  // Ungültige Eingaben stoppen hier. Dann geht gar keine Anfrage ans Backend.
   if (!isInputValid()) {
     errorMessage.value = 'Bitte alle Felder korrekt ausfüllen.'
     return
@@ -70,20 +131,15 @@ async function save() {
 
   sending.value = true
   try {
-    // Number(...) macht aus dem Feldtext eine Zahl. Die Prüfung oben stellt sicher, dass es eine gültige Zahl ist.
-    const saved = await createWorkout({
-      exercise: exercise.value.trim(),
-      date: date.value,
-      weightKg: Number(weightKg.value),
-      reps: Number(reps.value),
-    })
-    // Die Elternseite bekommt den gespeicherten Eintrag (inkl. id) und zeigt ihn in der Liste.
-    emit('created', saved)
-    exercise.value = ''
-    weightKg.value = ''
-    reps.value = ''
-    date.value = today
-    successMessage.value = 'Eintrag gespeichert.'
+    if (props.workout) {
+      emit('updated', await updateWorkout(props.workout.id, toInput()))
+      return
+    }
+    emit('created', await createWorkout(toInput()))
+    // Nach dem Anlegen: Formular leeren, Datum bleibt, ein leerer Satz
+    note.value = ''
+    sets.value = [newRow()]
+    successMessage.value = 'Training gespeichert.'
   } catch (err) {
     errorMessage.value = err instanceof Error ? err.message : 'Unbekannter Fehler'
   } finally {
@@ -95,46 +151,67 @@ async function save() {
 
 <template>
   <!-- @submit.prevent: Beim Absenden ruft Vue "save" auf. .prevent verhindert, dass der Browser die Seite neu lädt. -->
-  <form @submit.prevent="save">
+  <form class="workout-form" @submit.prevent="save">
+    <h2>{{ isEdit ? 'Training bearbeiten' : 'Neues Training' }}</h2>
     <div>
       <!-- for im label und id im Feld gehören zusammen. So ist die Beschriftung mit dem Feld verbunden. -->
-      <label for="workout-exercise">Übung</label>
-      <input id="workout-exercise" v-model="exercise" type="text" maxlength="100" required />
+      <label for="workout-date">Datum</label>
+      <!-- :max="today" sperrt Tage in der Zukunft im Kalender. -->
+      <input id="workout-date" v-model="date" type="date" :max="today" required />
     </div>
     <div>
-      <label for="workout-weight">Gewicht in kg</label>
+      <label for="workout-note">Notiz (optional)</label>
+      <input id="workout-note" v-model="note" type="text" :maxlength="MAX_NOTE_LENGTH" />
+    </div>
+
+    <fieldset v-for="(row, index) in sets" :key="row.key" class="set-row">
+      <legend>Satz {{ index + 1 }}</legend>
+      <label :for="`set-${row.key}-exercise`">Übung</label>
+      <select :id="`set-${row.key}-exercise`" v-model="row.exerciseId" required>
+        <option value="" disabled>Übung wählen</option>
+        <option v-for="exercise in exercises" :key="exercise.id" :value="exercise.id">
+          {{ exercise.name }}
+        </option>
+      </select>
+      <label :for="`set-${row.key}-weight`">Gewicht in kg</label>
       <!-- .number bei v-model wandelt den Text des Feldes in eine Zahl um. -->
       <input
-        id="workout-weight"
-        v-model.number="weightKg"
+        :id="`set-${row.key}-weight`"
+        v-model.number="row.weightKg"
         type="number"
         min="0"
         max="1000"
         step="0.5"
         required
       />
-    </div>
-    <div>
-      <label for="workout-reps">Wiederholungen</label>
+      <label :for="`set-${row.key}-reps`">Wiederholungen</label>
       <input
-        id="workout-reps"
-        v-model.number="reps"
+        :id="`set-${row.key}-reps`"
+        v-model.number="row.reps"
         type="number"
         min="1"
         max="1000"
         step="1"
         required
       />
-    </div>
-    <div>
-      <label for="workout-date">Datum</label>
-      <!-- :max="today" sperrt Tage in der Zukunft im Kalender. -->
-      <input id="workout-date" v-model="date" type="date" :max="today" required />
-    </div>
+      <button
+        type="button"
+        :disabled="sets.length === 1"
+        :aria-label="`Satz ${index + 1} entfernen`"
+        @click="removeSet(row.key)"
+      >
+        Entfernen
+      </button>
+    </fieldset>
+
+    <button type="button" :disabled="sets.length >= MAX_SETS" @click="addSet">
+      Satz hinzufügen
+    </button>
     <!-- Der Button ist gesperrt, solange gerade gespeichert wird. -->
     <button type="submit" :disabled="sending">
       {{ sending ? 'Speichere...' : 'Speichern' }}
     </button>
+    <button v-if="isEdit" type="button" @click="emit('cancel')">Abbrechen</button>
     <!-- role="status" wird von Bildschirmlesern beim Erscheinen vorgelesen (Erfolg). -->
     <p v-if="successMessage" role="status">{{ successMessage }}</p>
     <!-- role="alert" meldet Fehler sofort und laut an Bildschirmleser. -->
