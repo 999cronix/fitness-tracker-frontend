@@ -1,29 +1,48 @@
 // Test für WorkoutForm: fetch wird gemockt, also nicht echt ans Backend geschickt.
-// Geprüft wird der Sendeweg (POST mit dem richtigen Body), die Prüfung leerer Eingaben und die Fehlermeldung.
+// Okta wird ebenfalls gemockt: getAccessToken liefert ein festes Test-Token.
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { mount, flushPromises } from '@vue/test-utils'
+import { mount, flushPromises, type VueWrapper } from '@vue/test-utils'
 import WorkoutForm from '../WorkoutForm.vue'
+import { exercises, jsonResponse, workout } from '@/test/fixtures'
+
+vi.mock('@/auth/okta', () => ({ getAccessToken: () => 'test-token' }))
+
+// Füllt die Felder des Satzes an Position index (0 = erster Satz).
+async function fillSet(
+  wrapper: VueWrapper,
+  index: number,
+  exerciseId: string,
+  weight: string,
+  reps: string,
+) {
+  const row = wrapper.findAll('fieldset')[index]!
+  await row.get('select').setValue(exerciseId)
+  const [weightInput, repsInput] = row.findAll('input')
+  await weightInput!.setValue(weight)
+  await repsInput!.setValue(reps)
+}
 
 describe('WorkoutForm', () => {
-  // Nach jedem Test den gemockten fetch wieder entfernen, damit sich Tests nicht gegenseitig beeinflussen.
   afterEach(() => {
     vi.unstubAllGlobals()
   })
 
-  it('schickt einen POST mit den Eingaben (ohne id) und meldet den gespeicherten Eintrag', async () => {
-    // Antwort, die so aussieht, als käme sie vom Backend (mit id).
-    const saved = { id: 7, date: '2026-10-24', exercise: 'Bench Press', weightKg: 60, reps: 8 }
+  it('schickt einen POST mit Token und allen Sätzen und meldet die gespeicherte Einheit', async () => {
+    const saved = workout(9, '2026-10-24')
     const fetchMock = vi
-      .fn<(...args: unknown[]) => unknown>()
-      .mockResolvedValue({ ok: true, status: 201, json: async () => saved })
+      .fn<(url: string, init?: RequestInit) => Promise<unknown>>()
+      .mockResolvedValue(jsonResponse(201, saved))
     vi.stubGlobal('fetch', fetchMock)
 
-    const wrapper = mount(WorkoutForm)
-    // setValue setzt den Wert eines Feldes und löst die Eingabe aus, so wie ein Nutzer es täte.
-    await wrapper.get('#workout-exercise').setValue('Bench Press')
-    await wrapper.get('#workout-weight').setValue('60')
-    await wrapper.get('#workout-reps').setValue('8')
+    const wrapper = mount(WorkoutForm, { props: { exercises } })
     await wrapper.get('#workout-date').setValue('2026-10-24')
+    await wrapper.get('#workout-note').setValue('  Push-Tag ')
+    await fillSet(wrapper, 0, '1', '60', '8')
+    await wrapper
+      .findAll('button')
+      .find((b) => b.text() === 'Satz hinzufügen')!
+      .trigger('click')
+    await fillSet(wrapper, 1, '2', '100', '5')
     await wrapper.get('form').trigger('submit')
     await flushPromises()
 
@@ -31,41 +50,90 @@ describe('WorkoutForm', () => {
     const [url, options] = fetchMock.mock.calls[0] as [string, RequestInit]
     expect(url.endsWith('/workouts')).toBe(true)
     expect(options.method).toBe('POST')
-    expect(options.headers).toEqual({ 'Content-Type': 'application/json' })
-    // Der Body ist JSON-Text. Wir lesen ihn zurück und prüfen die Felder.
-    const body = JSON.parse(options.body as string)
-    expect(body).toEqual({ exercise: 'Bench Press', date: '2026-10-24', weightKg: 60, reps: 8 })
-    expect(body).not.toHaveProperty('id')
-
+    expect(options.headers).toEqual({
+      Authorization: 'Bearer test-token',
+      'Content-Type': 'application/json',
+    })
+    expect(JSON.parse(options.body as string)).toEqual({
+      date: '2026-10-24',
+      note: 'Push-Tag',
+      sets: [
+        { exerciseId: 1, weightKg: 60, reps: 8 },
+        { exerciseId: 2, weightKg: 100, reps: 5 },
+      ],
+    })
     expect(wrapper.emitted('created')).toEqual([[saved]])
+    // Nach dem Speichern ist wieder genau ein leerer Satz da
+    expect(wrapper.findAll('fieldset')).toHaveLength(1)
   })
 
-  it('schickt nichts ab und zeigt eine Meldung, wenn die Übung leer ist', async () => {
-    const fetchMock = vi.fn<(...args: unknown[]) => unknown>()
+  it('übernimmt beim neuen Satz Übung und Gewicht vom letzten Satz', async () => {
+    const wrapper = mount(WorkoutForm, { props: { exercises } })
+    await fillSet(wrapper, 0, '2', '100', '5')
+    const addButton = wrapper.findAll('button').find((b) => b.text() === 'Satz hinzufügen')!
+    await addButton.trigger('click')
+
+    const second = wrapper.findAll('fieldset')[1]!
+    expect((second.get('select').element as HTMLSelectElement).value).toBe('2')
+    expect((second.findAll('input')[0]!.element as HTMLInputElement).value).toBe('100')
+  })
+
+  it('schickt nichts ab, wenn keine Übung gewählt ist', async () => {
+    const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<unknown>>()
     vi.stubGlobal('fetch', fetchMock)
 
-    const wrapper = mount(WorkoutForm)
-    await wrapper.get('#workout-exercise').setValue('')
-    await wrapper.get('#workout-weight').setValue('60')
-    await wrapper.get('#workout-reps').setValue('8')
+    const wrapper = mount(WorkoutForm, { props: { exercises } })
+    const [weightInput, repsInput] = wrapper.get('fieldset').findAll('input')
+    await weightInput!.setValue('60')
+    await repsInput!.setValue('8')
     await wrapper.get('form').trigger('submit')
     await flushPromises()
 
     expect(fetchMock).not.toHaveBeenCalled()
-    expect(wrapper.text()).toContain('Bitte alle Felder korrekt ausfüllen.')
+    expect(wrapper.get('[role="alert"]').text()).toBe('Bitte alle Felder korrekt ausfüllen.')
   })
 
   it('zeigt die Fehlermeldung des Backends, wenn die Antwort 400 ist', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 400 }))
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse(400)))
 
-    const wrapper = mount(WorkoutForm)
-    await wrapper.get('#workout-exercise').setValue('Squat')
-    await wrapper.get('#workout-weight').setValue('80')
-    await wrapper.get('#workout-reps').setValue('5')
+    const wrapper = mount(WorkoutForm, { props: { exercises } })
+    await fillSet(wrapper, 0, '1', '60', '8')
     await wrapper.get('form').trigger('submit')
     await flushPromises()
 
     expect(wrapper.get('[role="alert"]').text()).toBe('Die Eingabe ist ungültig.')
     expect(wrapper.emitted('created')).toBeUndefined()
+  })
+
+  it('füllt beim Bearbeiten die Felder vor und schickt einen PUT', async () => {
+    const original = workout(4, '2026-10-05', { note: 'Alt' })
+    const changed = { ...original, note: 'Neu' }
+    const fetchMock = vi
+      .fn<(url: string, init?: RequestInit) => Promise<unknown>>()
+      .mockResolvedValue(jsonResponse(200, changed))
+    vi.stubGlobal('fetch', fetchMock)
+
+    const wrapper = mount(WorkoutForm, { props: { exercises, workout: original } })
+    expect(wrapper.text()).toContain('Training bearbeiten')
+    expect((wrapper.get('#workout-note').element as HTMLInputElement).value).toBe('Alt')
+
+    await wrapper.get('#workout-note').setValue('Neu')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+
+    const [url, options] = fetchMock.mock.calls[0] as [string, RequestInit]
+    expect(url.endsWith('/workouts/4')).toBe(true)
+    expect(options.method).toBe('PUT')
+    expect(JSON.parse(options.body as string).note).toBe('Neu')
+    expect(wrapper.emitted('updated')).toEqual([[changed]])
+  })
+
+  it('meldet Abbrechen beim Bearbeiten', async () => {
+    const wrapper = mount(WorkoutForm, { props: { exercises, workout: workout(4, '2026-10-05') } })
+    await wrapper
+      .findAll('button')
+      .find((b) => b.text() === 'Abbrechen')!
+      .trigger('click')
+    expect(wrapper.emitted('cancel')).toHaveLength(1)
   })
 })
