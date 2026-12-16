@@ -21,6 +21,10 @@ const router = createRouter({
     { path: '/login', name: 'login', component: LoginView },
     // Hierhin leitet Okta nach der Anmeldung zurück
     { path: CALLBACK_PATH, name: 'login-callback', component: LoginCallbackView },
+    // Musterseite für das Design, landet nicht im fertigen Build
+    ...(import.meta.env.DEV
+      ? [{ path: '/design', name: 'design', component: () => import('@/views/DesignView.vue') }]
+      : []),
   ],
 })
 

@@ -1,0 +1,116 @@
+/* Grundstile für einfache HTML-Elemente. Vuetify-Bausteine bringen ihr eigenes Aussehen mit. */
+@layer app-base {
+  body,
+  .v-application {
+    font-family: var(--font);
+    line-height: 1.4;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .page {
+    max-width: 720px;
+    margin: 0 auto;
+    padding: var(--space-6) var(--space-4) var(--space-12);
+  }
+
+  h1 {
+    font-size: 1.75rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    margin-bottom: var(--space-4);
+  }
+
+  h2,
+  h3 {
+    font-size: 1.25rem;
+    font-weight: 700;
+    margin: var(--space-6) 0 var(--space-3);
+  }
+
+  p {
+    margin-bottom: var(--space-3);
+  }
+
+  ul,
+  ol {
+    padding-left: var(--space-6);
+  }
+
+  a {
+    color: var(--brand-text);
+  }
+
+  /* :not(...) hält diese Regeln von den Bausteinen aus Vuetify fern. */
+  button:not([class*='v-']) {
+    min-height: var(--touch);
+    padding: 0 var(--space-4);
+    margin: var(--space-1) var(--space-1) var(--space-1) 0;
+    border: 0;
+    border-radius: var(--radius);
+    background: var(--brand);
+    color: var(--on-brand);
+    font: inherit;
+    font-size: 0.875rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    cursor: pointer;
+  }
+
+  button:not([class*='v-']):hover:not(:disabled) {
+    background: var(--brand-hover);
+  }
+
+  button:not([class*='v-']):disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  input:not([class*='v-']),
+  select:not([class*='v-']) {
+    display: block;
+    width: 100%;
+    min-height: var(--touch);
+    padding: 0 var(--space-3);
+    margin: var(--space-1) 0 var(--space-3);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius);
+    background: var(--surface-2);
+    color: var(--text);
+    font: inherit;
+  }
+
+  label:not([class*='v-']) {
+    color: var(--text-muted);
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+  }
+
+  [role='alert']:not([class*='v-']) {
+    color: var(--bad);
+  }
+}
+
+/* Sichtbarer Fokus für die Tastaturbedienung. */
+:focus-visible {
+  outline: 2px solid var(--brand-text);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Knöpfe von Vuetify sehen aus wie unsere eigenen: fett, in Großbuchstaben. */
+.v-btn {
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}

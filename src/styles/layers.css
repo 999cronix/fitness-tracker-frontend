@@ -1,0 +1,3 @@
+/* Reihenfolge der CSS-Schichten: Unsere Grundstile liegen über dem Reset von Vuetify,
+   aber unter den Vuetify-Komponenten, damit sie deren Aussehen nicht überschreiben. */
+@layer vuetify-core, app-base, vuetify-components, vuetify-overrides, vuetify-utilities, vuetify-final;

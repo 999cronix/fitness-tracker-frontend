@@ -7,6 +7,8 @@ export default mergeConfig(
   defineConfig({
     test: {
       environment: 'jsdom',
+      // Vuetify lädt CSS-Dateien; deshalb muss Vite das Paket in Tests mitverarbeiten.
+      server: { deps: { inline: ['vuetify'] } },
       exclude: [...configDefaults.exclude, 'e2e/**'],
       root: fileURLToPath(new URL('./', import.meta.url)),
     },
