@@ -114,3 +114,8 @@
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
+
+/* Auch Vuetify-Knöpfe sind mit dem Finger gut zu treffen. */
+.v-btn:not(.v-btn--icon) {
+  min-height: var(--touch);
+}

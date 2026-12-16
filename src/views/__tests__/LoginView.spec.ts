@@ -24,6 +24,10 @@ describe('LoginView', () => {
     expect(signIn).toHaveBeenCalledWith('/?tab=1')
   })
 
+  it('weist auf die Registrierung hin', () => {
+    expect(mount(LoginView).text()).toContain('Neu hier? Registriere dich auf der nächsten Seite.')
+  })
+
   it('nimmt keine fremden Adressen als Ziel', async () => {
     route.query = { redirect: 'https://boese.example' }
     const wrapper = mount(LoginView)

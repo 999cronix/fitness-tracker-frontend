@@ -22,10 +22,28 @@ describe('WorkoutItem', () => {
     })
     const wrapper = mount(WorkoutItem, { props: { workout: w } })
 
-    expect(wrapper.text()).toContain('2026-10-05')
+    expect(wrapper.text()).toContain('05.10.2026')
     expect(wrapper.text()).toContain('Push-Tag')
-    expect(wrapper.findAll('.sets li')).toHaveLength(2)
-    expect(wrapper.text()).toContain('Bankdrücken: 62.5 kg × 6')
+    // Beide Sätze stehen unter einer Übung; darunter das Volumen (60 × 8 + 62,5 × 6)
+    expect(wrapper.findAll('.sets li')).toHaveLength(1)
+    expect(wrapper.text()).toContain('60 kg × 8')
+    expect(wrapper.text()).toContain('62,5 kg × 6')
+    expect(wrapper.text()).toContain('Volumen 855 kg')
+  })
+
+  it('kennzeichnet Aufwärmsätze und zählt sie nicht zum Volumen', () => {
+    const base = { exerciseId: 1, exerciseName: 'Bankdrücken' }
+    const w = workout(3, '2026-10-05', {
+      sets: [
+        { ...base, id: 1, setNumber: 1, weightKg: 20, reps: 10, warmup: true },
+        { ...base, id: 2, setNumber: 2, weightKg: 60, reps: 8 },
+      ],
+    })
+    const wrapper = mount(WorkoutItem, { props: { workout: w } })
+
+    expect(wrapper.text()).toContain('20 kg × 10 (Aufwärmen)')
+    expect(wrapper.text()).not.toContain('60 kg × 8 (Aufwärmen)')
+    expect(wrapper.text()).toContain('Volumen 480 kg')
   })
 
   it('meldet Bearbeiten und Löschen mit der id der Einheit', async () => {

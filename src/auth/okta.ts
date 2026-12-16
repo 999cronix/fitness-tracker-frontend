@@ -91,3 +91,9 @@ export async function getUserName(): Promise<string | null> {
   const user = await getOktaAuth().getUser()
   return user.name ?? user.email ?? null
 }
+
+// Feste Kennung des Nutzers, z. B. um Entwürfe je Nutzer getrennt zu speichern.
+export async function getUserId(): Promise<string> {
+  const user = await getOktaAuth().getUser()
+  return user.sub
+}

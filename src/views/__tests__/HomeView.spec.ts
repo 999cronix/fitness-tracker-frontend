@@ -9,8 +9,6 @@ import { exercises, jsonResponse, workout } from '@/test/fixtures'
 
 vi.mock('@/auth/okta', () => ({
   getAccessToken: () => 'test-token',
-  getUserName: async () => 'Alice',
-  signOut: vi.fn<() => Promise<void>>(),
 }))
 
 // Antwortet je nach Adresse und Methode wie das Backend.
@@ -29,14 +27,13 @@ describe('HomeView', () => {
     vi.unstubAllGlobals()
   })
 
-  it('zeigt die Trainings aus dem Backend und den Namen des Nutzers', async () => {
+  it('zeigt die Trainings aus dem Backend', async () => {
     vi.stubGlobal('fetch', backend([workout(2, '2026-10-06'), workout(1, '2026-10-05')]))
 
     const wrapper = mount(HomeView)
     await flushPromises()
 
     expect(wrapper.findAllComponents(WorkoutItem)).toHaveLength(2)
-    expect(wrapper.text()).toContain('Angemeldet als Alice')
     // Das Formular bekommt die Übungen für das Auswahlfeld
     expect(wrapper.getComponent(WorkoutForm).props('exercises')).toEqual(exercises)
   })
@@ -47,7 +44,7 @@ describe('HomeView', () => {
     const wrapper = mount(HomeView)
     await flushPromises()
 
-    expect(wrapper.text()).toContain('Fehler beim Laden: Du bist nicht mehr angemeldet.')
+    expect(wrapper.text()).toContain('Du bist nicht mehr angemeldet.')
     expect(wrapper.findComponent(WorkoutForm).exists()).toBe(false)
   })
 
@@ -91,6 +88,26 @@ describe('HomeView', () => {
     expect(wrapper.getComponent(WorkoutForm).props('workout')).toBeNull()
   })
 
+  // Löschen fragt erst nach; der Dialog hängt am body.
+  async function confirmDelete() {
+    await flushPromises()
+    document.body.querySelector<HTMLElement>('[data-test="bestaetigen"]')!.click()
+    await flushPromises()
+  }
+
+  it('löscht erst nach der Bestätigung', async () => {
+    const fetch = backend([workout(1, '2026-10-05')])
+    vi.stubGlobal('fetch', fetch)
+    const wrapper = mount(HomeView)
+    await flushPromises()
+
+    await wrapper.getComponent(WorkoutItem).findAll('button')[1]!.trigger('click')
+    await flushPromises()
+
+    expect(document.body.textContent).toContain('Training löschen?')
+    expect(fetch.mock.calls.some(([, init]) => init?.method === 'DELETE')).toBe(false)
+  })
+
   it('entfernt ein Training nach erfolgreichem DELETE', async () => {
     vi.stubGlobal(
       'fetch',
@@ -100,7 +117,7 @@ describe('HomeView', () => {
     await flushPromises()
 
     await wrapper.getComponent(WorkoutItem).findAll('button')[1]!.trigger('click') // Löschen
-    await flushPromises()
+    await confirmDelete()
 
     expect(wrapper.findAllComponents(WorkoutItem)).toHaveLength(0)
   })
@@ -114,7 +131,7 @@ describe('HomeView', () => {
     await flushPromises()
 
     await wrapper.getComponent(WorkoutItem).findAll('button')[1]!.trigger('click')
-    await flushPromises()
+    await confirmDelete()
 
     expect(wrapper.findAllComponents(WorkoutItem)).toHaveLength(1)
     expect(wrapper.text()).toContain('Fehler beim Löschen: Der Eintrag wurde nicht gefunden.')
