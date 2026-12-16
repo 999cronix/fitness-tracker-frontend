@@ -1,0 +1,40 @@
+/* Kurze Namen für die Farben aus src/theme/palette.ts, dazu Schrift, Abstände und Formen.
+   Die Farben gelten innerhalb eines Vuetify-Themas (Klasse v-theme--dark oder v-theme--light). */
+:root {
+  --font: 'Inter Variable', system-ui, sans-serif;
+  --v-font-body: var(--font);
+  --v-font-heading: var(--font);
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-12: 48px;
+
+  --radius: 8px;
+  --touch: 48px;
+}
+
+[class*='v-theme--'] {
+  --bg: rgb(var(--v-theme-background));
+  --surface: rgb(var(--v-theme-surface));
+  --surface-2: rgb(var(--v-theme-surface-2));
+  --surface-3: rgb(var(--v-theme-surface-3));
+  --border: rgb(var(--v-theme-border));
+  --border-strong: rgb(var(--v-theme-border-strong));
+  --text: rgb(var(--v-theme-on-surface));
+  --text-muted: rgb(var(--v-theme-text-muted));
+  --text-soft: rgb(var(--v-theme-text-soft));
+  --brand: rgb(var(--v-theme-primary));
+  --brand-hover: rgb(var(--v-theme-primary-hover));
+  --on-brand: rgb(var(--v-theme-on-primary));
+  --brand-text: rgb(var(--v-theme-brand-text));
+  --good: rgb(var(--v-theme-success));
+  --mid: rgb(var(--v-theme-warning));
+  --bad: rgb(var(--v-theme-error));
+  --data-strain: rgb(var(--v-theme-data-strain));
+  --data-neutral: rgb(var(--v-theme-data-neutral));
+  --data-sleep: rgb(var(--v-theme-data-sleep));
+}
