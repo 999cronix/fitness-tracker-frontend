@@ -10,6 +10,10 @@ export interface Exercise {
   name: string
   category: ExerciseCategory
   custom: boolean
+  // Wiederholungsbereich des Nutzers; fehlt, solange das Backend ihn noch nicht schickt
+  repsMin?: number
+  repsMax?: number
+  goalCustom?: boolean
 }
 
 // Ein Satz innerhalb einer Trainingseinheit, wie ihn das Backend liefert.

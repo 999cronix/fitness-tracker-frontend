@@ -4,6 +4,7 @@ import { computed, onMounted, ref } from 'vue'
 import { RequestError } from '@/api/http'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import ErrorState from '@/components/ErrorState.vue'
+import GoalEditor from '@/components/GoalEditor.vue'
 import LoadingState from '@/components/LoadingState.vue'
 import { useExercisesStore } from '@/stores/exercises'
 import { useUiStore } from '@/stores/ui'
@@ -105,12 +106,17 @@ onMounted(store.load)
     <v-card v-else color="surface">
       <ul class="exercises">
         <li v-for="exercise in shown" :key="exercise.id">
-          <div>
+          <div class="info">
             <strong data-test="name">{{ exercise.name }}</strong>
             <div class="meta">
               {{ categories[exercise.category]
               }}<template v-if="!exercise.custom"> · Standard</template>
             </div>
+            <GoalEditor
+              v-if="exercise.repsMin !== undefined"
+              :exercise="exercise"
+              @changed="Object.assign(exercise, $event)"
+            />
           </div>
           <v-btn
             v-if="exercise.custom"
@@ -155,6 +161,11 @@ onMounted(store.load)
   min-height: var(--touch);
   padding: var(--space-3) var(--space-4);
   border-bottom: 1px solid var(--border);
+}
+
+.info {
+  flex: 1;
+  min-width: 0;
 }
 
 .meta {

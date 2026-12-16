@@ -18,3 +18,20 @@ export async function createExercise(name: string, category: ExerciseCategory): 
 export async function deleteExercise(id: number): Promise<void> {
   await apiRequest(`/exercises/${id}`, 'DELETE')
 }
+
+export interface Goal {
+  repsMin: number
+  repsMax: number
+  custom: boolean
+}
+
+// Speichert den eigenen Wiederholungsbereich (PUT /exercises/{id}/goal).
+export async function saveGoal(id: number, repsMin: number, repsMax: number): Promise<Goal> {
+  const response = await apiRequest(`/exercises/${id}/goal`, 'PUT', { repsMin, repsMax })
+  return response.json()
+}
+
+// Löscht den eigenen Bereich, danach gilt wieder der Standard.
+export async function deleteGoal(id: number): Promise<void> {
+  await apiRequest(`/exercises/${id}/goal`, 'DELETE')
+}
