@@ -22,6 +22,9 @@ const emit = defineEmits<{
   exerciseCreated: [exercise: Exercise]
 }>()
 
+const toggleWarmup = (event: Event) =>
+  emit('update', { warmup: (event.target as HTMLInputElement).checked })
+
 const fields = [
   { name: 'weight', label: 'Gewicht in kg', title: 'Gewicht', step: 2.5, min: 0, mode: 'decimal' },
   {
@@ -58,6 +61,8 @@ const select = (event: FocusEvent) => (event.target as HTMLInputElement).select(
       @created="$emit('exerciseCreated', $event)"
     />
     <p v-if="errors.exercise" class="field-error">{{ errors.exercise }}</p>
+    <!-- Platz für die Empfehlung -->
+    <slot />
 
     <div class="numbers">
       <div v-for="field in fields" :key="field.name">
@@ -92,6 +97,11 @@ const select = (event: FocusEvent) => (event.target as HTMLInputElement).select(
         <p v-if="errors[field.name]" class="field-error">{{ errors[field.name] }}</p>
       </div>
     </div>
+
+    <label class="warmup">
+      <input type="checkbox" :checked="row.warmup" @change="toggleWarmup" />
+      Aufwärmsatz
+    </label>
 
     <v-btn
       variant="text"
@@ -151,6 +161,19 @@ const select = (event: FocusEvent) => (event.target as HTMLInputElement).select(
   min-width: var(--touch);
   padding: 0;
   font-size: 1.25rem;
+}
+
+.warmup {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--touch);
+}
+
+.warmup input {
+  width: 1.25rem;
+  height: 1.25rem;
+  margin: 0;
 }
 
 .field-error {

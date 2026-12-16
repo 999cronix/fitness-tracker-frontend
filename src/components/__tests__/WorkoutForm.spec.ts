@@ -10,6 +10,18 @@ vi.mock('@/auth/okta', () => ({
   getUserId: async () => 'u1',
 }))
 
+vi.mock('@/api/recommendations', () => ({
+  fetchRecommendation: async () => ({
+    action: 'INCREASE_WEIGHT',
+    weightKg: 62.5,
+    targetReps: 8,
+    repsMin: 8,
+    repsMax: 12,
+    reason: 'Test',
+    basedOnDate: '2026-10-01',
+  }),
+}))
+
 // Füllt die Felder des Satzes an Position index (0 = erster Satz).
 async function fillSet(
   wrapper: VueWrapper,
@@ -267,5 +279,47 @@ describe('WorkoutForm', () => {
     expect(wrapper.emitted('exerciseCreated')).toEqual([[created]])
     await wrapper.setProps({ exercises: [...exercises, created as (typeof exercises)[number]] })
     expect((wrapper.get('select').element as HTMLSelectElement).value).toBe('7')
+  })
+
+  it('schickt das Kontrollkästchen Aufwärmsatz mit', async () => {
+    const fetchMock = vi
+      .fn<(url: string, init?: RequestInit) => Promise<unknown>>()
+      .mockResolvedValue(jsonResponse(201, workout(9, '2026-10-24')))
+    vi.stubGlobal('fetch', fetchMock)
+
+    const wrapper = mount(WorkoutForm, { props: { exercises } })
+    await fillSet(wrapper, 0, '1', '40', '10')
+    await wrapper.get('input[type="checkbox"]').setValue(true)
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+
+    const body = JSON.parse(fetchMock.mock.calls[0]![1]!.body as string)
+    expect(body.sets).toEqual([{ exerciseId: 1, weightKg: 40, reps: 10, warmup: true }])
+  })
+
+  it('trägt die Empfehlung nur in die Arbeitssätze derselben Übung ein', async () => {
+    const wrapper = mount(WorkoutForm, { props: { exercises } })
+    await fillSet(wrapper, 0, '1', '20', '10')
+    await wrapper.get('input[type="checkbox"]').setValue(true)
+    const add = wrapper.findAll('button').find((b) => b.text() === 'Satz hinzufügen')!
+    await add.trigger('click')
+    await add.trigger('click')
+    await fillSet(wrapper, 2, '2', '100', '5')
+    await flushPromises()
+
+    // Je Übung erscheint die Empfehlung einmal
+    const apply = wrapper.findAll('button').filter((b) => b.text() === 'Übernehmen')
+    expect(apply).toHaveLength(2)
+    await apply[0]!.trigger('click')
+
+    const values = wrapper.findAll('fieldset').map((row) => {
+      const inputs = row.findAll('input[type="text"]')
+      return inputs.map((i) => (i.element as HTMLInputElement).value)
+    })
+    expect(values).toEqual([
+      ['20', '10'],
+      ['62,5', '8'],
+      ['100', '5'],
+    ])
   })
 })

@@ -43,7 +43,8 @@ const formatWeight = (kg: number) => kg.toLocaleString('de-DE')
         <strong>{{ group.name }}</strong>
         <div class="values">
           <span v-for="set in group.sets" :key="set.id">
-            {{ formatWeight(set.weightKg) }} kg × {{ set.reps }}
+            {{ formatWeight(set.weightKg) }} kg × {{ set.reps
+            }}{{ set.warmup ? ' (Aufwärmen)' : '' }}
           </span>
         </div>
       </li>

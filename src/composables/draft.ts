@@ -3,6 +3,7 @@ export interface DraftSet {
   exerciseId: number | ''
   weight: string
   reps: string
+  warmup?: boolean
 }
 
 export interface Draft {

@@ -3,6 +3,7 @@
 // Ohne Prop "workout" legt es eine neue Einheit an (POST), mit Prop bearbeitet es diese Einheit (PUT).
 // Nach dem Speichern meldet es die gespeicherte Einheit per "emit" an die Elternseite (HomeView).
 import { computed, onMounted, ref, watch } from 'vue'
+import RecommendationCard from './RecommendationCard.vue'
 import SetRow from './SetRow.vue'
 import { createWorkout, updateWorkout } from '@/api/workouts'
 import { getUserId } from '@/auth/okta'
@@ -51,9 +52,9 @@ const today = todayIso()
 const isEdit = computed(() => props.workout != null)
 
 let nextKey = 0
-function newRow(exerciseId: number | '' = '', weight = '', reps = ''): Row {
+function newRow(exerciseId: number | '' = '', weight = '', reps = '', warmup = false): Row {
   nextKey += 1
-  return { key: nextKey, exerciseId, weight, reps }
+  return { key: nextKey, exerciseId, weight, reps, warmup }
 }
 
 // Startwerte: beim Bearbeiten aus der Einheit, sonst ein leerer Satz.
@@ -62,7 +63,9 @@ const date = ref(props.workout?.date ?? today)
 const note = ref(props.workout?.note ?? '')
 const sets = ref<Row[]>(
   props.workout
-    ? props.workout.sets.map((s) => newRow(s.exerciseId, formatNumber(s.weightKg), String(s.reps)))
+    ? props.workout.sets.map((s) =>
+        newRow(s.exerciseId, formatNumber(s.weightKg), String(s.reps), s.warmup),
+      )
     : [newRow()],
 )
 
@@ -79,11 +82,27 @@ function addSet() {
 
 function duplicateSet(index: number) {
   const row = sets.value[index]!
-  sets.value.splice(index + 1, 0, newRow(row.exerciseId, row.weight, row.reps))
+  sets.value.splice(index + 1, 0, newRow(row.exerciseId, row.weight, row.reps, row.warmup))
 }
 
 function removeSet(key: number) {
   sets.value = sets.value.filter((row) => row.key !== key)
+}
+
+// Die Empfehlung steht einmal je Übung, beim ersten Satz. Beim Bearbeiten alter Trainings fehlt sie.
+function hintFor(row: Row): number | null {
+  if (isEdit.value || row.exerciseId === '') return null
+  const first = sets.value.find((other) => other.exerciseId === row.exerciseId)
+  return first === row ? row.exerciseId : null
+}
+
+function applyRecommendation(exerciseId: number, values: { weightKg: number; reps: number }) {
+  for (const row of sets.value) {
+    if (row.exerciseId === exerciseId && !row.warmup) {
+      row.weight = formatNumber(values.weightKg)
+      row.reps = String(values.reps)
+    }
+  }
 }
 
 // Hinweise je Feld; sie erscheinen erst nach dem ersten Speicherversuch.
@@ -124,6 +143,7 @@ function toInput(): WorkoutInput {
       exerciseId: Number(row.exerciseId),
       weightKg: parseNumber(row.weight)!,
       reps: parseNumber(row.reps)!,
+      ...(row.warmup && { warmup: true }),
     })),
   }
 }
@@ -154,7 +174,12 @@ function keepDraft() {
   saveDraft(userId.value, {
     date: date.value,
     note: note.value,
-    sets: sets.value.map(({ exerciseId, weight, reps }) => ({ exerciseId, weight, reps })),
+    sets: sets.value.map(({ exerciseId, weight, reps, warmup }) => ({
+      exerciseId,
+      weight,
+      reps,
+      warmup,
+    })),
   })
 }
 
@@ -180,7 +205,7 @@ onMounted(async () => {
   if (draft && pristine.value) {
     date.value = draft.date
     note.value = draft.note
-    sets.value = draft.sets.map((s) => newRow(s.exerciseId, s.weight, s.reps))
+    sets.value = draft.sets.map((s) => newRow(s.exerciseId, s.weight, s.reps, s.warmup))
   } else {
     keepDraft()
   }
@@ -246,7 +271,13 @@ async function save() {
       @remove="removeSet(row.key)"
       @duplicate="duplicateSet(index)"
       @exercise-created="emit('exerciseCreated', $event)"
-    />
+    >
+      <RecommendationCard
+        v-if="hintFor(row) !== null"
+        :exercise-id="hintFor(row)!"
+        @apply="applyRecommendation(hintFor(row)!, $event)"
+      />
+    </SetRow>
 
     <v-btn variant="outlined" block :disabled="sets.length >= MAX_SETS" @click="addSet">
       Satz hinzufügen
