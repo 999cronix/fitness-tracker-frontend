@@ -34,3 +34,27 @@ describe('Router-Guard', () => {
     expect(router.currentRoute.value.name).toBe('login')
   })
 })
+
+describe('Bereiche der App', () => {
+  beforeEach(() => {
+    vi.resetModules()
+  })
+
+  it.each(['/plans', '/progress', '/exercises', '/settings'])(
+    'schützt %s und merkt sich das Ziel',
+    async (path) => {
+      authenticated.mockResolvedValue(false)
+      const { default: router } = await import('../index')
+      await router.push(path)
+      expect(router.currentRoute.value.name).toBe('login')
+      expect(router.currentRoute.value.query.redirect).toBe(path)
+    },
+  )
+
+  it('leitet unbekannte Adressen auf die Startseite', async () => {
+    authenticated.mockResolvedValue(true)
+    const { default: router } = await import('../index')
+    await router.push('/gibt-es-nicht')
+    expect(router.currentRoute.value.name).toBe('home')
+  })
+})

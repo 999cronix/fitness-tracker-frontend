@@ -22,10 +22,33 @@ async function login() {
 </script>
 
 <template>
-  <h1>Fitness-Tracker</h1>
-  <p>Melde dich an, um deine Trainings zu sehen und neue einzutragen.</p>
-  <button type="button" :disabled="redirecting" @click="login">
-    {{ redirecting ? 'Weiterleitung...' : 'Mit Okta anmelden' }}
-  </button>
-  <p v-if="error" role="alert">Anmeldung nicht möglich: {{ error }}</p>
+  <div class="login">
+    <h1 class="wordmark">Fitness-Tracker</h1>
+    <p>Melde dich an, um deine Trainings zu sehen und neue einzutragen.</p>
+    <v-btn color="primary" size="large" block :disabled="redirecting" @click="login">
+      {{ redirecting ? 'Weiterleitung...' : 'Mit Okta anmelden' }}
+    </v-btn>
+    <p class="hint">Neu hier? Registriere dich auf der nächsten Seite.</p>
+    <p v-if="error" role="alert">Anmeldung nicht möglich: {{ error }}</p>
+  </div>
 </template>
+
+<style scoped>
+.login {
+  max-width: 360px;
+  margin: 0 auto;
+  padding-top: 20vh;
+  text-align: center;
+}
+
+.wordmark {
+  font-size: 2rem;
+  letter-spacing: 0.04em;
+}
+
+.hint {
+  margin-top: var(--space-4);
+  color: var(--text-muted);
+  font-size: 0.875rem;
+}
+</style>

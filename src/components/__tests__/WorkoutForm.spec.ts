@@ -5,7 +5,10 @@ import { mount, flushPromises, type VueWrapper } from '@vue/test-utils'
 import WorkoutForm from '../WorkoutForm.vue'
 import { exercises, jsonResponse, workout } from '@/test/fixtures'
 
-vi.mock('@/auth/okta', () => ({ getAccessToken: () => 'test-token' }))
+vi.mock('@/auth/okta', () => ({
+  getAccessToken: () => 'test-token',
+  getUserId: async () => 'u1',
+}))
 
 // Füllt die Felder des Satzes an Position index (0 = erster Satz).
 async function fillSet(
@@ -135,5 +138,134 @@ describe('WorkoutForm', () => {
       .find((b) => b.text() === 'Abbrechen')!
       .trigger('click')
     expect(wrapper.emitted('cancel')).toHaveLength(1)
+  })
+
+  const input = (wrapper: VueWrapper, index: number) =>
+    wrapper.findAll('fieldset')[0]!.findAll('input')[index]!.element as HTMLInputElement
+
+  const click = (wrapper: VueWrapper, label: string) =>
+    wrapper.get(`[aria-label="${label}"]`).trigger('click')
+
+  it('nimmt Komma und Punkt beim Gewicht an', async () => {
+    const fetchMock = vi
+      .fn<(url: string, init?: RequestInit) => Promise<unknown>>()
+      .mockResolvedValue(jsonResponse(201, workout(9, '2026-10-24')))
+    vi.stubGlobal('fetch', fetchMock)
+    const wrapper = mount(WorkoutForm, { props: { exercises } })
+
+    await fillSet(wrapper, 0, '1', '62,5', '8')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+
+    const body = JSON.parse(fetchMock.mock.calls[0]![1]!.body as string)
+    expect(body.sets[0].weightKg).toBe(62.5)
+  })
+
+  it('ändert Gewicht um 2,5 und Wiederholungen um 1, nie unter die Grenze', async () => {
+    const wrapper = mount(WorkoutForm, { props: { exercises } })
+
+    await click(wrapper, 'Satz 1: Gewicht erhöhen')
+    await click(wrapper, 'Satz 1: Gewicht erhöhen')
+    expect(input(wrapper, 0).value).toBe('5')
+    await click(wrapper, 'Satz 1: Gewicht verringern')
+    await click(wrapper, 'Satz 1: Gewicht verringern')
+    await click(wrapper, 'Satz 1: Gewicht verringern')
+    expect(input(wrapper, 0).value).toBe('0')
+
+    await click(wrapper, 'Satz 1: Wiederholungen verringern')
+    expect(input(wrapper, 1).value).toBe('1')
+    await click(wrapper, 'Satz 1: Wiederholungen erhöhen')
+    expect(input(wrapper, 1).value).toBe('2')
+  })
+
+  it('dupliziert einen Satz direkt darunter', async () => {
+    const wrapper = mount(WorkoutForm, { props: { exercises } })
+    await fillSet(wrapper, 0, '2', '100', '5')
+
+    await click(wrapper, 'Satz 1 duplizieren')
+
+    const copy = wrapper.findAll('fieldset')[1]!
+    expect((copy.get('select').element as HTMLSelectElement).value).toBe('2')
+    expect((copy.findAll('input')[1]!.element as HTMLInputElement).value).toBe('5')
+  })
+
+  it('zeigt Hinweise direkt an den falschen Feldern', async () => {
+    const wrapper = mount(WorkoutForm, { props: { exercises } })
+    await fillSet(wrapper, 0, '1', 'abc', '0')
+    await wrapper.get('form').trigger('submit')
+
+    expect(wrapper.text()).toContain('Gewicht von 0 bis 1000 kg.')
+    expect(wrapper.text()).toContain('Ganze Zahl von 1 bis 1000.')
+    expect(wrapper.findAll('[aria-invalid="true"]')).toHaveLength(2)
+  })
+
+  it('behält den Entwurf nach dem Neuladen und löscht ihn nach dem Speichern', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn<(url: string, init?: RequestInit) => Promise<unknown>>()
+        .mockResolvedValue(jsonResponse(201, workout(9, '2026-10-24'))),
+    )
+    const first = mount(WorkoutForm, { props: { exercises } })
+    await flushPromises()
+    await fillSet(first, 0, '1', '60', '8')
+    first.unmount()
+
+    const second = mount(WorkoutForm, { props: { exercises } })
+    await flushPromises()
+    expect(input(second, 0).value).toBe('60')
+
+    await second.get('form').trigger('submit')
+    await flushPromises()
+    expect(localStorage.getItem('fitness-draft:u1')).toBeNull()
+  })
+
+  it('verwirft den Entwurf auf Wunsch', async () => {
+    const wrapper = mount(WorkoutForm, { props: { exercises } })
+    await flushPromises()
+    await fillSet(wrapper, 0, '1', '60', '8')
+    expect(localStorage.getItem('fitness-draft:u1')).not.toBeNull()
+
+    await wrapper
+      .findAll('button')
+      .find((b) => b.text() === 'Entwurf verwerfen')!
+      .trigger('click')
+
+    expect(input(wrapper, 0).value).toBe('')
+    expect(localStorage.getItem('fitness-draft:u1')).toBeNull()
+  })
+
+  it('legt beim Bearbeiten keinen Entwurf an', async () => {
+    const wrapper = mount(WorkoutForm, { props: { exercises, workout: workout(4, '2026-10-05') } })
+    await flushPromises()
+    await wrapper.get('#workout-note').setValue('Neu')
+
+    expect(localStorage.getItem('fitness-draft:u1')).toBeNull()
+  })
+
+  it('legt im Dialog eine neue Übung an und wählt sie aus', async () => {
+    const created = { id: 7, name: 'Sled Push', category: 'LEGS', custom: true }
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn<(url: string, init?: RequestInit) => Promise<unknown>>()
+        .mockResolvedValue(jsonResponse(201, created)),
+    )
+    const wrapper = mount(WorkoutForm, { props: { exercises } })
+
+    await click(wrapper, 'Satz 1: Neue Übung')
+    await flushPromises()
+    const name = document.body.querySelector<HTMLInputElement>('#new-exercise-name')!
+    const category = document.body.querySelector<HTMLSelectElement>('#new-exercise-category')!
+    name.value = 'Sled Push'
+    name.dispatchEvent(new Event('input'))
+    category.value = 'LEGS'
+    category.dispatchEvent(new Event('change'))
+    name.form!.dispatchEvent(new Event('submit', { cancelable: true }))
+    await flushPromises()
+
+    expect(wrapper.emitted('exerciseCreated')).toEqual([[created]])
+    await wrapper.setProps({ exercises: [...exercises, created as (typeof exercises)[number]] })
+    expect((wrapper.get('select').element as HTMLSelectElement).value).toBe('7')
   })
 })

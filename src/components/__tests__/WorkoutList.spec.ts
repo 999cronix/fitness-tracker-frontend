@@ -21,4 +21,18 @@ describe('WorkoutList', () => {
     expect(wrapper.emitted('edit')).toEqual([[7]])
     expect(wrapper.emitted('delete')).toEqual([[7]])
   })
+
+  it('filtert beim Tippen und sagt, wenn nichts passt', async () => {
+    const wrapper = mount(WorkoutList, {
+      props: {
+        workouts: [workout(1, '2026-10-05', { note: 'Push' }), workout(2, '2026-10-06')],
+      },
+    })
+
+    await wrapper.get('#workout-search').setValue('push')
+    expect(wrapper.findAllComponents(WorkoutItem)).toHaveLength(1)
+
+    await wrapper.get('#workout-search').setValue('xyz')
+    expect(wrapper.text()).toContain('Kein Training passt zu den Filtern.')
+  })
 })

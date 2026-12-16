@@ -2,8 +2,12 @@
 // Formular für eine Trainingseinheit mit mehreren Sätzen.
 // Ohne Prop "workout" legt es eine neue Einheit an (POST), mit Prop bearbeitet es diese Einheit (PUT).
 // Nach dem Speichern meldet es die gespeicherte Einheit per "emit" an die Elternseite (HomeView).
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
+import SetRow from './SetRow.vue'
 import { createWorkout, updateWorkout } from '@/api/workouts'
+import { getUserId } from '@/auth/okta'
+import { clearDraft, loadDraft, saveDraft, type DraftSet } from '@/composables/draft'
+import { formatNumber, parseNumber } from '@/composables/numbers'
 import type { Exercise, Workout, WorkoutInput } from '@/types/workout'
 
 // Grenzen wie im Backend
@@ -23,15 +27,14 @@ const emit = defineEmits<{
   updated: [workout: Workout]
   // Bearbeiten abgebrochen
   cancel: []
+  // Im Formular wurde eine eigene Übung angelegt
+  exerciseCreated: [exercise: Exercise]
 }>()
 
-// Eine Zeile im Formular. Leere Felder sind ein leerer Text, bis der Nutzer etwas einträgt.
-interface SetRow {
+// Eine Zeile im Formular. Zahlen bleiben Text, bis gespeichert wird.
+type Row = DraftSet & {
   // Feste Nummer für :key, damit Vue beim Entfernen einer Zeile die richtigen Felder behält
   key: number
-  exerciseId: number | ''
-  weightKg: number | ''
-  reps: number | ''
 }
 
 // Gibt das heutige Datum als Text "YYYY-MM-DD" zurück, passend zu <input type="date">.
@@ -48,22 +51,18 @@ const today = todayIso()
 const isEdit = computed(() => props.workout != null)
 
 let nextKey = 0
-function newRow(
-  exerciseId: number | '' = '',
-  weightKg: number | '' = '',
-  reps: number | '' = '',
-): SetRow {
+function newRow(exerciseId: number | '' = '', weight = '', reps = ''): Row {
   nextKey += 1
-  return { key: nextKey, exerciseId, weightKg, reps }
+  return { key: nextKey, exerciseId, weight, reps }
 }
 
 // Startwerte: beim Bearbeiten aus der Einheit, sonst ein leerer Satz.
 // HomeView setzt beim Wechsel der Einheit ein neues :key, dann startet das Formular neu.
 const date = ref(props.workout?.date ?? today)
 const note = ref(props.workout?.note ?? '')
-const sets = ref<SetRow[]>(
+const sets = ref<Row[]>(
   props.workout
-    ? props.workout.sets.map((s) => newRow(s.exerciseId, s.weightKg, s.reps))
+    ? props.workout.sets.map((s) => newRow(s.exerciseId, formatNumber(s.weightKg), String(s.reps)))
     : [newRow()],
 )
 
@@ -72,38 +71,47 @@ const errorMessage = ref('')
 // true, solange gerade gespeichert wird. Dann ist der Button gesperrt, damit nichts doppelt gesendet wird.
 const sending = ref(false)
 
-// Neuer Satz übernimmt Übung und Gewicht vom letzten Satz, das spart Tipparbeit.
+// Neuer Satz übernimmt Übung, Gewicht und Wiederholungen vom letzten Satz, das spart Tipparbeit.
 function addSet() {
   const last = sets.value[sets.value.length - 1]
-  sets.value.push(newRow(last?.exerciseId ?? '', last?.weightKg ?? '', last?.reps ?? ''))
+  sets.value.push(newRow(last?.exerciseId, last?.weight, last?.reps))
+}
+
+function duplicateSet(index: number) {
+  const row = sets.value[index]!
+  sets.value.splice(index + 1, 0, newRow(row.exerciseId, row.weight, row.reps))
 }
 
 function removeSet(key: number) {
   sets.value = sets.value.filter((row) => row.key !== key)
 }
 
-// Prüft, ob ein Wert eine echte Zahl im erlaubten Bereich ist.
-function isNumberInRange(value: number | '', min: number, max: number): value is number {
-  return typeof value === 'number' && !Number.isNaN(value) && value >= min && value <= max
-}
+// Hinweise je Feld; sie erscheinen erst nach dem ersten Speicherversuch.
+const submitted = ref(false)
 
-function isRowValid(row: SetRow): boolean {
-  return (
-    typeof row.exerciseId === 'number' &&
-    isNumberInRange(row.weightKg, 0, 1000) &&
-    isNumberInRange(row.reps, 1, 1000) &&
-    Number.isInteger(row.reps)
-  )
+function errorsFor(row: Row) {
+  if (!submitted.value) return {}
+  const weight = parseNumber(row.weight)
+  const reps = parseNumber(row.reps)
+  return {
+    exercise: row.exerciseId === '' ? 'Bitte eine Übung wählen.' : undefined,
+    weight: weight === null || weight > 1000 ? 'Gewicht von 0 bis 1000 kg.' : undefined,
+    reps:
+      reps === null || !Number.isInteger(reps) || reps < 1 || reps > 1000
+        ? 'Ganze Zahl von 1 bis 1000.'
+        : undefined,
+  }
 }
 
 // Prüft alle Eingaben vor dem Senden. Ausgabe: true, wenn alles passt.
 function isInputValid(): boolean {
+  submitted.value = true
   return (
     date.value !== '' &&
     note.value.length <= MAX_NOTE_LENGTH &&
     sets.value.length >= 1 &&
     sets.value.length <= MAX_SETS &&
-    sets.value.every(isRowValid)
+    sets.value.every((row) => Object.values(errorsFor(row)).every((e) => e === undefined))
   )
 }
 
@@ -114,11 +122,69 @@ function toInput(): WorkoutInput {
     note: note.value.trim() === '' ? null : note.value.trim(),
     sets: sets.value.map((row) => ({
       exerciseId: Number(row.exerciseId),
-      weightKg: Number(row.weightKg),
-      reps: Number(row.reps),
+      weightKg: parseNumber(row.weight)!,
+      reps: parseNumber(row.reps)!,
     })),
   }
 }
+
+// ---------- Entwurf: nur für neue Trainings ----------
+
+const userId = ref<string | null>(null)
+
+// true, solange noch nichts eingetragen wurde
+const pristine = computed(() => {
+  const first = sets.value[0]
+  return (
+    note.value === '' &&
+    date.value === today &&
+    sets.value.length === 1 &&
+    first?.exerciseId === '' &&
+    first.weight === '' &&
+    first.reps === ''
+  )
+})
+
+function keepDraft() {
+  if (isEdit.value || !userId.value) return
+  if (pristine.value) {
+    clearDraft(userId.value)
+    return
+  }
+  saveDraft(userId.value, {
+    date: date.value,
+    note: note.value,
+    sets: sets.value.map(({ exerciseId, weight, reps }) => ({ exerciseId, weight, reps })),
+  })
+}
+
+watch([date, note, sets], keepDraft, { deep: true })
+
+function reset() {
+  date.value = today
+  note.value = ''
+  sets.value = [newRow()]
+  submitted.value = false
+}
+
+onMounted(async () => {
+  if (isEdit.value) return
+  try {
+    userId.value = await getUserId()
+  } catch {
+    // Ohne Kennung gibt es keinen Entwurf.
+    return
+  }
+  const draft = loadDraft(userId.value)
+  // Wer schon tippt, wird nicht überschrieben.
+  if (draft && pristine.value) {
+    date.value = draft.date
+    note.value = draft.note
+    sets.value = draft.sets.map((s) => newRow(s.exerciseId, s.weight, s.reps))
+  } else {
+    keepDraft()
+  }
+})
 
 // Speichert die Einheit. Bei Fehler bleiben die Eingaben stehen, damit der Nutzer sie korrigieren kann.
 async function save() {
@@ -136,9 +202,12 @@ async function save() {
       return
     }
     emit('created', await createWorkout(toInput()))
-    // Nach dem Anlegen: Formular leeren, Datum bleibt, ein leerer Satz
+    // Nach dem Anlegen: Formular leeren, Datum bleibt, ein leerer Satz. Der Entwurf ist erledigt.
     note.value = ''
     sets.value = [newRow()]
+    submitted.value = false
+    if (userId.value) clearDraft(userId.value)
+    date.value = date.value || today
     successMessage.value = 'Training gespeichert.'
   } catch (err) {
     errorMessage.value = err instanceof Error ? err.message : 'Unbekannter Fehler'
@@ -151,8 +220,8 @@ async function save() {
 
 <template>
   <!-- @submit.prevent: Beim Absenden ruft Vue "save" auf. .prevent verhindert, dass der Browser die Seite neu lädt. -->
-  <form class="workout-form" @submit.prevent="save">
-    <h2>{{ isEdit ? 'Training bearbeiten' : 'Neues Training' }}</h2>
+  <v-card tag="form" color="surface" class="workout-form pa-4" @submit.prevent="save">
+    <h2 class="form-title">{{ isEdit ? 'Training bearbeiten' : 'Neues Training' }}</h2>
     <div>
       <!-- for im label und id im Feld gehören zusammen. So ist die Beschriftung mit dem Feld verbunden. -->
       <label for="workout-date">Datum</label>
@@ -164,57 +233,43 @@ async function save() {
       <input id="workout-note" v-model="note" type="text" :maxlength="MAX_NOTE_LENGTH" />
     </div>
 
-    <fieldset v-for="(row, index) in sets" :key="row.key" class="set-row">
-      <legend>Satz {{ index + 1 }}</legend>
-      <label :for="`set-${row.key}-exercise`">Übung</label>
-      <select :id="`set-${row.key}-exercise`" v-model="row.exerciseId" required>
-        <option value="" disabled>Übung wählen</option>
-        <option v-for="exercise in exercises" :key="exercise.id" :value="exercise.id">
-          {{ exercise.name }}
-        </option>
-      </select>
-      <label :for="`set-${row.key}-weight`">Gewicht in kg</label>
-      <!-- .number bei v-model wandelt den Text des Feldes in eine Zahl um. -->
-      <input
-        :id="`set-${row.key}-weight`"
-        v-model.number="row.weightKg"
-        type="number"
-        min="0"
-        max="1000"
-        step="0.5"
-        required
-      />
-      <label :for="`set-${row.key}-reps`">Wiederholungen</label>
-      <input
-        :id="`set-${row.key}-reps`"
-        v-model.number="row.reps"
-        type="number"
-        min="1"
-        max="1000"
-        step="1"
-        required
-      />
-      <button
-        type="button"
-        :disabled="sets.length === 1"
-        :aria-label="`Satz ${index + 1} entfernen`"
-        @click="removeSet(row.key)"
-      >
-        Entfernen
-      </button>
-    </fieldset>
+    <SetRow
+      v-for="(row, index) in sets"
+      :key="row.key"
+      :row="row"
+      :index="index"
+      :exercises="exercises"
+      :removable="sets.length > 1"
+      :addable="sets.length < MAX_SETS"
+      :errors="errorsFor(row)"
+      @update="Object.assign(row, $event)"
+      @remove="removeSet(row.key)"
+      @duplicate="duplicateSet(index)"
+      @exercise-created="emit('exerciseCreated', $event)"
+    />
 
-    <button type="button" :disabled="sets.length >= MAX_SETS" @click="addSet">
+    <v-btn variant="outlined" block :disabled="sets.length >= MAX_SETS" @click="addSet">
       Satz hinzufügen
-    </button>
+    </v-btn>
     <!-- Der Button ist gesperrt, solange gerade gespeichert wird. -->
-    <button type="submit" :disabled="sending">
+    <v-btn type="submit" color="primary" size="large" block class="mt-3" :disabled="sending">
       {{ sending ? 'Speichere...' : 'Speichern' }}
-    </button>
-    <button v-if="isEdit" type="button" @click="emit('cancel')">Abbrechen</button>
+    </v-btn>
+    <v-btn v-if="isEdit" variant="text" block class="mt-2" @click="emit('cancel')">
+      Abbrechen
+    </v-btn>
+    <v-btn v-if="!isEdit && !pristine" variant="text" block class="mt-2" @click="reset">
+      Entwurf verwerfen
+    </v-btn>
     <!-- role="status" wird von Bildschirmlesern beim Erscheinen vorgelesen (Erfolg). -->
     <p v-if="successMessage" role="status">{{ successMessage }}</p>
     <!-- role="alert" meldet Fehler sofort und laut an Bildschirmleser. -->
     <p v-if="errorMessage" role="alert">{{ errorMessage }}</p>
-  </form>
+  </v-card>
 </template>
+
+<style scoped>
+.form-title {
+  margin-top: 0;
+}
+</style>

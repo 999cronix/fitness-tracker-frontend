@@ -22,10 +22,13 @@ describe('WorkoutItem', () => {
     })
     const wrapper = mount(WorkoutItem, { props: { workout: w } })
 
-    expect(wrapper.text()).toContain('2026-10-05')
+    expect(wrapper.text()).toContain('05.10.2026')
     expect(wrapper.text()).toContain('Push-Tag')
-    expect(wrapper.findAll('.sets li')).toHaveLength(2)
-    expect(wrapper.text()).toContain('Bankdrücken: 62.5 kg × 6')
+    // Beide Sätze stehen unter einer Übung; darunter das Volumen (60 × 8 + 62,5 × 6)
+    expect(wrapper.findAll('.sets li')).toHaveLength(1)
+    expect(wrapper.text()).toContain('60 kg × 8')
+    expect(wrapper.text()).toContain('62,5 kg × 6')
+    expect(wrapper.text()).toContain('Volumen 855 kg')
   })
 
   it('meldet Bearbeiten und Löschen mit der id der Einheit', async () => {

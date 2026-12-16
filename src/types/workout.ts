@@ -21,6 +21,8 @@ export interface WorkoutSet {
   exerciseName: string
   weightKg: number
   reps: number
+  // Aufwärmsatz; fehlt, solange das Backend das Feld noch nicht schickt
+  warmup?: boolean
 }
 
 // Eine Trainingseinheit an einem Tag mit ihren Sätzen.

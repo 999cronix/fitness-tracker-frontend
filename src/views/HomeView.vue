@@ -4,15 +4,18 @@
 import { ref, onMounted } from 'vue'
 import WorkoutList from '@/components/WorkoutList.vue'
 import WorkoutForm from '@/components/WorkoutForm.vue'
+import ConfirmDialog from '@/components/ConfirmDialog.vue'
+import EmptyState from '@/components/EmptyState.vue'
+import ErrorState from '@/components/ErrorState.vue'
+import LoadingState from '@/components/LoadingState.vue'
+import { useUiStore } from '@/stores/ui'
 import { deleteWorkout, fetchWorkouts } from '@/api/workouts'
 import { fetchExercises } from '@/api/exercises'
-import { getUserName, signOut } from '@/auth/okta'
 import type { Exercise, Workout } from '@/types/workout'
 
 // ref macht den Wert reaktiv: Ändert sich der Wert, aktualisiert sich die Ansicht automatisch.
 const workouts = ref<Workout[]>([])
 const exercises = ref<Exercise[]>([])
-const userName = ref<string | null>(null)
 // Solange true ist, zeigt die Seite "Lade Trainings...".
 const loading = ref(true)
 // Fehlermeldung, falls das Laden fehlschlägt. Sonst null.
@@ -22,12 +25,14 @@ const deleteError = ref<string | null>(null)
 // Die Einheit, die gerade im Formular bearbeitet wird. null bedeutet: Formular legt ein neues Training an.
 const editing = ref<Workout | null>(null)
 
-// onMounted läuft, sobald die Seite angezeigt wird. Trainings und Übungen laden gleichzeitig (Promise.all).
-onMounted(async () => {
-  // Der Name ist nur Anzeige. Klappt das nicht, geht es trotzdem weiter.
-  getUserName()
-    .then((name) => (userName.value = name))
-    .catch(() => (userName.value = null))
+const ui = useUiStore()
+// Die Einheit, für die gerade nach dem Löschen gefragt wird
+const deleteId = ref<number | null>(null)
+
+// Trainings und Übungen laden gleichzeitig (Promise.all). Auch für "Erneut versuchen".
+async function load() {
+  loading.value = true
+  error.value = null
   try {
     const [loadedWorkouts, loadedExercises] = await Promise.all([fetchWorkouts(), fetchExercises()])
     workouts.value = loadedWorkouts
@@ -37,11 +42,25 @@ onMounted(async () => {
   } finally {
     loading.value = false
   }
-})
+}
+
+// onMounted läuft, sobald die Seite angezeigt wird.
+onMounted(load)
+
+function focusForm() {
+  document.getElementById('workout-date')?.focus()
+}
 
 // Sortiert wie das Backend: neuestes Datum zuerst, bei gleichem Datum die zuletzt angelegte Einheit.
 function sortNewestFirst(list: Workout[]): Workout[] {
   return [...list].sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id)
+}
+
+// Im Formular angelegte Übung sofort in die Auswahl aufnehmen
+function onExerciseCreated(exercise: Exercise) {
+  exercises.value = [...exercises.value, exercise].sort((a, b) =>
+    a.name.localeCompare(b.name, 'de'),
+  )
 }
 
 function onCreated(workout: Workout) {
@@ -60,7 +79,10 @@ function onEdit(id: number) {
 }
 
 // Erst im Backend löschen, dann aus der angezeigten Liste entfernen.
-async function onDelete(id: number) {
+async function confirmDelete() {
+  const id = deleteId.value
+  if (id === null) return
+  deleteId.value = null
   deleteError.value = null
   try {
     await deleteWorkout(id)
@@ -68,6 +90,7 @@ async function onDelete(id: number) {
     if (editing.value?.id === id) {
       editing.value = null
     }
+    ui.notify('Training gelöscht.')
   } catch (err) {
     deleteError.value = err instanceof Error ? err.message : 'Unbekannter Fehler'
   }
@@ -75,12 +98,6 @@ async function onDelete(id: number) {
 </script>
 
 <template>
-  <header class="app-header">
-    <h1>Fitness-Tracker</h1>
-    <span v-if="userName">Angemeldet als {{ userName }}</span>
-    <button type="button" @click="signOut">Abmelden</button>
-  </header>
-
   <!-- Das Formular erscheint erst nach dem Laden, weil es die Übungen für das Auswahlfeld braucht. -->
   <!-- :key startet das Formular neu, wenn eine andere Einheit bearbeitet wird oder das Bearbeiten endet. -->
   <WorkoutForm
@@ -90,12 +107,27 @@ async function onDelete(id: number) {
     :workout="editing"
     @created="onCreated"
     @updated="onUpdated"
+    @exercise-created="onExerciseCreated"
     @cancel="editing = null"
   />
   <!-- Eigene Zeile vor der v-if-Kette, damit v-else unten weiter zur Kette gehört. -->
   <p v-if="deleteError" role="alert">Fehler beim Löschen: {{ deleteError }}</p>
-  <p v-if="loading">Lade Trainings...</p>
-  <p v-else-if="error" role="alert">Fehler beim Laden: {{ error }}</p>
-  <p v-else-if="workouts.length === 0">Noch keine Trainings.</p>
-  <WorkoutList v-else :workouts="workouts" @edit="onEdit" @delete="onDelete" />
+  <LoadingState v-if="loading" text="Lade Trainings..." />
+  <ErrorState v-else-if="error" :message="error" @retry="load" />
+  <EmptyState
+    v-else-if="workouts.length === 0"
+    text="Noch keine Trainings."
+    action="Erstes Training eintragen"
+    @action="focusForm"
+  />
+  <WorkoutList v-else :workouts="workouts" @edit="onEdit" @delete="deleteId = $event" />
+
+  <ConfirmDialog
+    :model-value="deleteId !== null"
+    title="Training löschen?"
+    text="Das Training und alle seine Sätze werden gelöscht."
+    confirm-label="Löschen"
+    @update:model-value="deleteId = null"
+    @confirm="confirmDelete"
+  />
 </template>
