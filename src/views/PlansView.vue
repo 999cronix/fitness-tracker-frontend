@@ -2,15 +2,24 @@
 // Seite "Pläne": ansehen, umbenennen, löschen und ein Training daraus starten.
 import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { deletePlan, fetchPlans, renamePlan, startPlan, type Plan } from '@/api/plans'
+import { fetchExercises } from '@/api/exercises'
+import {
+  deletePlan,
+  fetchPlans,
+  savePlan,
+  startPlan,
+  type Plan,
+  type PlanItemInput,
+} from '@/api/plans'
 import { getUserId } from '@/auth/okta'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import ErrorState from '@/components/ErrorState.vue'
 import LoadingState from '@/components/LoadingState.vue'
-import NameDialog from '@/components/NameDialog.vue'
+import PlanEditor from '@/components/PlanEditor.vue'
 import { loadDraft } from '@/composables/draft'
 import { usePlanStartStore } from '@/stores/planStart'
 import { useUiStore } from '@/stores/ui'
+import type { Exercise } from '@/types/workout'
 
 const router = useRouter()
 const planStart = usePlanStartStore()
@@ -67,19 +76,45 @@ async function run(plan: Plan) {
   }
 }
 
-const toRename = ref<Plan | null>(null)
+// null: Editor geschlossen, 'neu': neuer Plan, sonst der bearbeitete Plan
+const editing = ref<Plan | 'neu' | null>(null)
+const exercises = ref<Exercise[]>([])
+const saving = ref(false)
+const editorError = ref('')
 
-async function rename(name: string) {
-  const plan = toRename.value
-  if (!plan) return
-  toRename.value = null
+async function edit(plan: Plan | 'neu') {
   actionError.value = ''
+  editorError.value = ''
   try {
-    const saved = await renamePlan(plan, name)
-    plans.value = plans.value.map((p) => (p.id === saved.id ? saved : p))
+    exercises.value = await fetchExercises()
+    editing.value = plan
   } catch (err) {
     actionError.value = message(err)
   }
+}
+
+async function save(name: string, items: PlanItemInput[]) {
+  const target = editing.value
+  if (target === null) return
+  editorError.value = ''
+  saving.value = true
+  try {
+    const saved = await savePlan(target === 'neu' ? null : target.id, name, items)
+    plans.value = [...plans.value.filter((p) => p.id !== saved.id), saved].sort((a, b) =>
+      a.name.localeCompare(b.name, 'de'),
+    )
+    editing.value = null
+    ui.notify(`Plan „${saved.name}“ gespeichert.`)
+  } catch (err) {
+    // Der Editor bleibt offen, damit die Eingaben nicht verloren gehen.
+    editorError.value = message(err)
+  } finally {
+    saving.value = false
+  }
+}
+
+function onExerciseCreated(exercise: Exercise) {
+  exercises.value = [...exercises.value, exercise]
 }
 
 const toDelete = ref<Plan | null>(null)
@@ -104,9 +139,10 @@ async function confirmDelete() {
   <ErrorState v-else-if="error" :message="error" @retry="load" />
   <template v-else>
     <p v-if="actionError" role="alert">{{ actionError }}</p>
+    <v-btn variant="outlined" block class="mb-3" @click="edit('neu')">Neuer Plan</v-btn>
     <v-card v-if="plans.length === 0" color="surface" class="pa-6 text-center">
       <p>Noch keine Pläne.</p>
-      <p>Speichere ein Training über „Als Plan speichern“ auf der Seite „Training“.</p>
+      <p>Lege einen neuen Plan an oder speichere ein Training über „Als Plan speichern“.</p>
     </v-card>
     <ul v-else class="plans">
       <v-card v-for="plan in plans" :key="plan.id" tag="li" color="surface" class="pa-4">
@@ -120,19 +156,22 @@ async function confirmDelete() {
           Training starten
         </v-btn>
         <div class="actions">
-          <v-btn variant="text" @click="toRename = plan">Umbenennen</v-btn>
+          <v-btn variant="text" @click="edit(plan)">Bearbeiten</v-btn>
           <v-btn variant="text" color="error" @click="toDelete = plan">Löschen</v-btn>
         </div>
       </v-card>
     </ul>
   </template>
 
-  <NameDialog
-    :model-value="toRename !== null"
-    title="Plan umbenennen"
-    :initial="toRename?.name"
-    @update:model-value="toRename = null"
-    @confirm="rename"
+  <PlanEditor
+    v-if="editing"
+    :plan="editing === 'neu' ? null : editing"
+    :exercises="exercises"
+    :saving="saving"
+    :error="editorError"
+    @close="editing = null"
+    @save="save"
+    @exercise-created="onExerciseCreated"
   />
   <ConfirmDialog
     :model-value="toDelete !== null"

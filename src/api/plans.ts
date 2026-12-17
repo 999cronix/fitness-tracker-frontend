@@ -37,10 +37,19 @@ export async function createPlanFromWorkout(workoutId: number, name: string): Pr
   return response.json()
 }
 
-// Das Backend ersetzt den ganzen Plan, deshalb gehen die Positionen unverändert mit.
-export async function renamePlan(plan: Plan, name: string): Promise<Plan> {
-  const items = plan.items.map(({ exerciseId, sets }) => ({ exerciseId, sets }))
-  const response = await apiRequest(`/plans/${plan.id}`, 'PUT', { name, items })
+export interface PlanItemInput {
+  exerciseId: number
+  sets: number
+}
+
+// Legt einen Plan an (id null) oder ersetzt ihn ganz. Die Reihenfolge der Liste ist die Reihenfolge im Plan.
+export async function savePlan(
+  id: number | null,
+  name: string,
+  items: PlanItemInput[],
+): Promise<Plan> {
+  const path = id === null ? '/plans' : `/plans/${id}`
+  const response = await apiRequest(path, id === null ? 'POST' : 'PUT', { name, items })
   return response.json()
 }
 

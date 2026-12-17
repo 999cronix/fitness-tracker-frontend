@@ -1,16 +1,21 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import PlansView from '../PlansView.vue'
-import { deletePlan, fetchPlans, renamePlan, startPlan } from '@/api/plans'
+import { deletePlan, fetchPlans, savePlan, startPlan } from '@/api/plans'
+import { fetchExercises } from '@/api/exercises'
 import { saveDraft } from '@/composables/draft'
 import { usePlanStartStore } from '@/stores/planStart'
 
 const push = vi.fn<(to: string) => void>()
 vi.mock('vue-router', () => ({ useRouter: () => ({ push }) }))
 vi.mock('@/auth/okta', () => ({ getUserId: async () => 'u1' }))
+vi.mock('@/api/exercises', () => ({
+  fetchExercises: vi.fn<() => Promise<unknown>>(),
+  createExercise: vi.fn<() => Promise<unknown>>(),
+}))
 vi.mock('@/api/plans', () => ({
   fetchPlans: vi.fn<() => Promise<unknown>>(),
-  renamePlan: vi.fn<() => Promise<unknown>>(),
+  savePlan: vi.fn<() => Promise<unknown>>(),
   deletePlan: vi.fn<() => Promise<unknown>>(),
   startPlan: vi.fn<() => Promise<unknown>>(),
 }))
@@ -36,6 +41,18 @@ const draft = {
 
 const inBody = (selector: string) => document.body.querySelector<HTMLElement>(selector)!
 
+async function set(selector: string, value: string) {
+  const field = inBody(selector) as HTMLInputElement
+  field.value = value
+  field.dispatchEvent(new Event(field.tagName === 'SELECT' ? 'change' : 'input'))
+  await flushPromises()
+}
+
+async function press(selector: string) {
+  inBody(selector).click()
+  await flushPromises()
+}
+
 async function open() {
   const wrapper = mount(PlansView)
   await flushPromises()
@@ -51,12 +68,21 @@ const click = async (wrapper: Awaited<ReturnType<typeof open>>, text: string) =>
 }
 
 describe('PlansView', () => {
+  // Geschlossene Dialoge früherer Tests bleiben sonst im Dokument hängen.
+  afterEach(() => {
+    document.body.innerHTML = ''
+  })
+
   beforeEach(() => {
     push.mockReset()
     vi.mocked(fetchPlans).mockResolvedValue([structuredClone(plan)])
     vi.mocked(startPlan).mockReset().mockResolvedValue(draft)
     vi.mocked(deletePlan).mockReset().mockResolvedValue(undefined)
-    vi.mocked(renamePlan).mockReset()
+    vi.mocked(savePlan).mockReset()
+    vi.mocked(fetchExercises).mockResolvedValue([
+      { id: 1, name: 'Bankdrücken', category: 'CHEST', custom: false },
+      { id: 2, name: 'Rudern', category: 'BACK', custom: false },
+    ])
   })
 
   it('zeigt die Pläne mit ihren Übungen', async () => {
@@ -91,20 +117,50 @@ describe('PlansView', () => {
     expect(startPlan).toHaveBeenCalledWith(7)
   })
 
-  it('benennt um und behält die Positionen', async () => {
-    vi.mocked(renamePlan).mockResolvedValue({ ...plan, name: 'Oberkörper' })
+  it('legt einen neuen Plan mit Übungen in gewählter Reihenfolge an', async () => {
+    vi.mocked(savePlan).mockResolvedValue({ ...plan, id: 8, name: 'Beine' })
     const wrapper = await open()
-    await click(wrapper, 'Umbenennen')
+    await click(wrapper, 'Neuer Plan')
 
-    const field = inBody('#plan-name') as HTMLInputElement
-    expect(field.value).toBe('Push')
-    field.value = 'Oberkörper'
-    field.dispatchEvent(new Event('input'))
-    inBody('[data-test="name-speichern"]').click()
-    await flushPromises()
+    await set('#plan-name', 'Beine')
+    await set('#plan-item-0', '1')
+    await press('[data-test="position-neu"]')
+    await set('#plan-item-1', '2')
+    await set('#plan-sets-1', '4')
+    await press('[aria-label="Übung 2 nach oben"]')
+    await press('[data-test="plan-speichern"]')
 
-    expect(renamePlan).toHaveBeenCalledWith(plan, 'Oberkörper')
+    expect(savePlan).toHaveBeenCalledWith(null, 'Beine', [
+      { exerciseId: 2, sets: 4 },
+      { exerciseId: 1, sets: 3 },
+    ])
+    expect(wrapper.text()).toContain('Beine')
+  })
+
+  it('bearbeitet einen Plan und ersetzt ihn in der Liste', async () => {
+    vi.mocked(savePlan).mockResolvedValue({ ...plan, name: 'Oberkörper' })
+    const wrapper = await open()
+    await click(wrapper, 'Bearbeiten')
+
+    expect((inBody('#plan-name') as HTMLInputElement).value).toBe('Push')
+    await set('#plan-name', 'Oberkörper')
+    await press('[data-test="plan-speichern"]')
+
+    expect(savePlan).toHaveBeenCalledWith(7, 'Oberkörper', [{ exerciseId: 1, sets: 3 }])
     expect(wrapper.text()).toContain('Oberkörper')
+    expect(wrapper.text()).not.toContain('Push')
+  })
+
+  it('speichert nicht ohne Name, Übung und gültige Satzanzahl', async () => {
+    const wrapper = await open()
+    await click(wrapper, 'Neuer Plan')
+    await set('#plan-sets-0', '21')
+    await press('[data-test="plan-speichern"]')
+
+    expect(savePlan).not.toHaveBeenCalled()
+    expect(document.body.textContent).toContain('Bitte einen Namen eingeben.')
+    expect(document.body.textContent).toContain('Bitte eine Übung wählen.')
+    expect(document.body.textContent).toContain('1 bis 20 Sätze.')
   })
 
   it('löscht erst nach Rückfrage', async () => {
