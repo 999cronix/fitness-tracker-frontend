@@ -2,6 +2,7 @@
 {
   "extends": "@tsconfig/node24/tsconfig.json",
   "include": [
+    "build-tools/**/*",
     "vite.config.*",
     "vitest.config.*",
     "cypress.config.*",

@@ -99,6 +99,8 @@ Vorlage: `.env.example`. Lokal kopiert man sie nach `.env.local` (wird nicht com
 
 Fehlen die Okta-Werte, startet die App trotzdem; die Login-Seite zeigt dann „Okta ist nicht eingerichtet“.
 
+Der Build setzt aus `VITE_API_URL` und `VITE_OKTA_ISSUER` eine Content-Security-Policy in die Seite (`build-tools/csp.ts`): Die App darf nur die eigene Seite, das Backend und Okta ansprechen. Kommt ein neuer Dienst dazu, muss er dort ergänzt werden. Alle Variablen beider Dienste stehen im README des Backends.
+
 ## Starten
 
 Voraussetzungen: Node.js (24.x empfohlen), npm und git. Lokal muss das Backend laufen (im Repo `fitness-tracker` mit `./gradlew bootRun`).
@@ -129,7 +131,7 @@ Bei jedem Push und Pull Request auf `main` laufen Lint, Tests und Build automati
 
 `npm run coverage` führt alle Tests aus und zeigt die Abdeckung. Die Musterseite `/design` und `main.ts` zählen nicht mit.
 
-Stand 17.12.2026: 201 Tests, 93 % der Zeilen und 89 % der Verzweigungen abgedeckt.
+Stand 17.12.2026: 203 Tests, 93 % der Zeilen und 89 % der Verzweigungen abgedeckt.
 
 ## Aufbau
 
