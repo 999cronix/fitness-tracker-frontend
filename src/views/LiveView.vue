@@ -233,7 +233,10 @@ function abort() {
         <v-btn variant="text" @click="session.removeCurrent()">Satz entfernen</v-btn>
       </div>
     </template>
-    <p v-else>Freies Training: Wähle unten deine erste Übung.</p>
+    <template v-else>
+      <h1 class="name">Freies Training</h1>
+      <p class="number">Wähle unten deine erste Übung.</p>
+    </template>
 
     <ErrorState
       v-if="exercisesStore.error"

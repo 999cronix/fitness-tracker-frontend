@@ -82,4 +82,9 @@ router.beforeEach(async (to) => {
   return { name: 'login', query: { redirect: to.fullPath } }
 })
 
+// Jede Seite bekommt ihren Namen in den Browser-Tab, auch für Screenreader.
+router.afterEach((to) => {
+  document.title = to.meta.title ? `${to.meta.title} · Fitness-Tracker` : 'Fitness-Tracker'
+})
+
 export default router

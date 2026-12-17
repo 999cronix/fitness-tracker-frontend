@@ -57,4 +57,15 @@ describe('Bereiche der App', () => {
     await router.push('/gibt-es-nicht')
     expect(router.currentRoute.value.name).toBe('home')
   })
+
+  it('setzt den Seitennamen als Titel im Browser-Tab', async () => {
+    authenticated.mockResolvedValue(false)
+    const { default: router } = await import('../index')
+    await router.push('/login')
+    expect(document.title).toBe('Fitness-Tracker')
+
+    authenticated.mockResolvedValue(true)
+    await router.push('/plans')
+    expect(document.title).toBe('Pläne · Fitness-Tracker')
+  })
 })
