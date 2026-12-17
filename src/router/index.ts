@@ -12,6 +12,8 @@ import { CALLBACK_PATH, isAuthenticated } from '@/auth/okta'
 declare module 'vue-router' {
   interface RouteMeta {
     requiresAuth?: boolean
+    // Vollbild ohne Navigation
+    bare?: boolean
     // Überschrift in der oberen Leiste
     title?: string
   }
@@ -26,6 +28,12 @@ const router = createRouter({
       name: 'home',
       component: HomeView,
       meta: { requiresAuth: true, title: 'Training' },
+    },
+    {
+      path: '/training/live',
+      name: 'live',
+      component: () => import('@/views/LiveView.vue'),
+      meta: { requiresAuth: true, bare: true, title: 'Live-Training' },
     },
     {
       path: '/plans',

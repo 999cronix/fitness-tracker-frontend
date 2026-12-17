@@ -17,6 +17,7 @@ import ErrorState from '@/components/ErrorState.vue'
 import LoadingState from '@/components/LoadingState.vue'
 import PlanEditor from '@/components/PlanEditor.vue'
 import { loadDraft } from '@/composables/draft'
+import { hasLiveSession } from '@/composables/liveSession'
 import { usePlanStartStore } from '@/stores/planStart'
 import { useUiStore } from '@/stores/ui'
 import type { Exercise } from '@/types/workout'
@@ -46,29 +47,30 @@ async function load() {
 
 onMounted(load)
 
-// Plan, bei dem erst nach dem angefangenen Training gefragt wird
-const toReplace = ref<Plan | null>(null)
+// Plan, bei dem erst wegen eines angefangenen Trainings gefragt wird
+const toReplace = ref<{ plan: Plan; live: boolean } | null>(null)
 const starting = ref(false)
 
-async function start(plan: Plan) {
+async function start(plan: Plan, live = false) {
   try {
-    if (loadDraft(await getUserId())) {
-      toReplace.value = plan
+    const userId = await getUserId()
+    if (live ? hasLiveSession(userId) : loadDraft(userId)) {
+      toReplace.value = { plan, live }
       return
     }
   } catch {
-    // Ohne Kennung gibt es keinen Entwurf, den man verlieren könnte.
+    // Ohne Kennung gibt es nichts, was man verlieren könnte.
   }
-  await run(plan)
+  await run(plan, live)
 }
 
-async function run(plan: Plan) {
+async function run(plan: Plan, live: boolean) {
   toReplace.value = null
   actionError.value = ''
   starting.value = true
   try {
     planStart.put(await startPlan(plan.id))
-    router.push('/')
+    router.push(live ? '/training/live' : '/')
   } catch (err) {
     actionError.value = message(err)
   } finally {
@@ -155,6 +157,15 @@ async function confirmDelete() {
         <v-btn color="primary" block :disabled="starting" @click="start(plan)">
           Training starten
         </v-btn>
+        <v-btn
+          variant="outlined"
+          block
+          class="mt-2"
+          :disabled="starting"
+          @click="start(plan, true)"
+        >
+          Im Live-Modus
+        </v-btn>
         <div class="actions">
           <v-btn variant="text" @click="edit(plan)">Bearbeiten</v-btn>
           <v-btn variant="text" color="error" @click="toDelete = plan">Löschen</v-btn>
@@ -187,7 +198,7 @@ async function confirmDelete() {
     text="Du hast ein noch nicht gespeichertes Training. Es wird durch den Plan ersetzt."
     confirm-label="Ersetzen"
     @update:model-value="toReplace = null"
-    @confirm="toReplace && run(toReplace)"
+    @confirm="toReplace && run(toReplace.plan, toReplace.live)"
   />
 </template>
 

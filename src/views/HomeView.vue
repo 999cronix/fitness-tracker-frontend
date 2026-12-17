@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useRouter } from 'vue-router'
 // Startseite der App (Route "/"), nur für angemeldete Nutzer.
 // Lädt die eigenen Trainings und den Übungskatalog vom Backend und zeigt Formular und Liste.
 import { ref, onMounted } from 'vue'
@@ -30,6 +31,7 @@ const deleteError = ref<string | null>(null)
 const editing = ref<Workout | null>(null)
 
 const ui = useUiStore()
+const router = useRouter()
 // Sätze eines gerade gestarteten Plans; nach dem Speichern oder Bearbeiten erledigt
 const prefill = ref(usePlanStartStore().take())
 // Training, aus dem gerade ein Plan gespeichert wird
@@ -126,6 +128,15 @@ async function confirmDelete() {
 
 <template>
   <WeekOverview v-if="!loading && !error" :version="workouts" />
+  <v-btn
+    v-if="!loading && !error"
+    variant="outlined"
+    block
+    class="mb-4"
+    @click="router.push('/training/live')"
+  >
+    Live-Modus
+  </v-btn>
   <!-- Das Formular erscheint erst nach dem Laden, weil es die Übungen für das Auswahlfeld braucht. -->
   <!-- :key startet das Formular neu, wenn eine andere Einheit bearbeitet wird oder das Bearbeiten endet. -->
   <WorkoutForm
