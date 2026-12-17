@@ -13,6 +13,7 @@ import {
 } from '@/api/plans'
 import { getUserId } from '@/auth/okta'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
+import EmptyState from '@/components/EmptyState.vue'
 import ErrorState from '@/components/ErrorState.vue'
 import LoadingState from '@/components/LoadingState.vue'
 import PlanEditor from '@/components/PlanEditor.vue'
@@ -141,11 +142,15 @@ async function confirmDelete() {
   <ErrorState v-else-if="error" :message="error" @retry="load" />
   <template v-else>
     <p v-if="actionError" role="alert">{{ actionError }}</p>
-    <v-btn variant="outlined" block class="mb-3" @click="edit('neu')">Neuer Plan</v-btn>
-    <v-card v-if="plans.length === 0" color="surface" class="pa-6 text-center">
-      <p>Noch keine Pläne.</p>
-      <p>Lege einen neuen Plan an oder speichere ein Training über „Als Plan speichern“.</p>
-    </v-card>
+    <v-btn v-if="plans.length > 0" variant="outlined" block class="mb-3" @click="edit('neu')">
+      Neuer Plan
+    </v-btn>
+    <EmptyState
+      v-if="plans.length === 0"
+      text="Noch keine Pläne. Lege einen neuen an oder speichere ein Training über „Als Plan speichern“."
+      action="Neuer Plan"
+      @action="edit('neu')"
+    />
     <ul v-else class="plans">
       <v-card v-for="plan in plans" :key="plan.id" tag="li" color="surface" class="pa-4">
         <h2 class="name">{{ plan.name }}</h2>

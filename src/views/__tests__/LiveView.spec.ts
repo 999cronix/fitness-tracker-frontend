@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import LiveView from '../LiveView.vue'
+import { fetchExercises } from '@/api/exercises'
 import { createWorkout } from '@/api/workouts'
 import { usePlanStartStore } from '@/stores/planStart'
 
@@ -83,5 +84,13 @@ describe('LiveView', () => {
     expect(wrapper.text()).toContain('offline')
     expect(localStorage.getItem('fitness-live:v1:u1')).not.toBeNull()
     expect(push).not.toHaveBeenCalled()
+  })
+
+  it('meldet, wenn die Übungen nicht geladen werden', async () => {
+    vi.mocked(fetchExercises).mockRejectedValueOnce(new Error('offline'))
+    const wrapper = await open()
+
+    expect(wrapper.text()).toContain('Übungen nicht geladen: offline')
+    expect(wrapper.find('#live-exercise').exists()).toBe(false)
   })
 })

@@ -54,10 +54,19 @@ describe('SettingsView', () => {
     expect(wrapper.get('[role="alert"]').text()).toContain('nicht erreichbar')
   })
 
-  it('blendet die Zeile aus, wenn das Ziel nicht geladen werden kann', async () => {
-    load.mockRejectedValue(new Error('404'))
+  it('zeigt einen Fehler mit neuem Versuch, wenn das Ziel nicht geladen werden kann', async () => {
+    load.mockRejectedValueOnce(new Error('offline'))
     const wrapper = await open()
     expect(wrapper.find('#weekly-goal').exists()).toBe(false)
+    expect(wrapper.text()).toContain('Wochenziel nicht geladen: offline')
+
+    await wrapper
+      .findAll('button')
+      .find((b) => b.text() === 'Erneut versuchen')!
+      .trigger('click')
+    await flushPromises()
+
+    expect(wrapper.find('#weekly-goal').exists()).toBe(true)
   })
 
   const inBody = (selector: string) => document.body.querySelector<HTMLElement>(selector)!

@@ -5,6 +5,7 @@ import { useTheme } from 'vuetify'
 import { deleteMyData, fetchSettings, saveSettings } from '@/api/settings'
 import { getUserId, getUserName } from '@/auth/okta'
 import DeleteDataDialog from '@/components/DeleteDataDialog.vue'
+import ErrorState from '@/components/ErrorState.vue'
 import { clearDraft } from '@/composables/draft'
 import { clearLiveSession } from '@/composables/liveSession'
 import { useUiStore } from '@/stores/ui'
@@ -57,14 +58,18 @@ const goal = ref<number | null>(null)
 const goalError = ref('')
 let savedGoal = 3
 
-onMounted(async () => {
+// Ohne Antwort bleibt die Auswahl weg, die Darstellung geht trotzdem.
+async function loadGoal() {
+  goalError.value = ''
   try {
     savedGoal = (await fetchSettings()).weeklyGoal
     goal.value = savedGoal
-  } catch {
-    // Ohne Antwort bleibt die Zeile ausgeblendet, die Darstellung geht trotzdem.
+  } catch (err) {
+    goalError.value = err instanceof Error ? err.message : 'Unbekannter Fehler'
   }
-})
+}
+
+onMounted(loadGoal)
 
 async function changeGoal() {
   goalError.value = ''
@@ -95,6 +100,11 @@ async function changeGoal() {
     </select>
     <p v-if="goalError" role="alert">{{ goalError }}</p>
   </template>
+  <ErrorState
+    v-else-if="goalError"
+    :message="`Wochenziel nicht geladen: ${goalError}`"
+    @retry="loadGoal"
+  />
 
   <section class="data">
     <h2>Daten</h2>

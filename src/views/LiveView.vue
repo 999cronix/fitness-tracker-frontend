@@ -6,6 +6,7 @@ import { fetchRecommendation } from '@/api/recommendations'
 import { createWorkout } from '@/api/workouts'
 import { getUserId } from '@/auth/okta'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
+import ErrorState from '@/components/ErrorState.vue'
 import ExerciseSelect from '@/components/ExerciseSelect.vue'
 import LoadingState from '@/components/LoadingState.vue'
 import RestTimer from '@/components/RestTimer.vue'
@@ -234,7 +235,13 @@ function abort() {
     </template>
     <p v-else>Freies Training: Wähle unten deine erste Übung.</p>
 
-    <div class="block">
+    <ErrorState
+      v-if="exercisesStore.error"
+      class="block"
+      :message="`Übungen nicht geladen: ${exercisesStore.error}`"
+      @retry="exercisesStore.load"
+    />
+    <div v-else class="block">
       <ExerciseSelect
         id="live-exercise"
         v-model="chosen"
