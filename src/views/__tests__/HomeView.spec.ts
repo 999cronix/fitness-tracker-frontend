@@ -137,3 +137,42 @@ describe('HomeView', () => {
     expect(wrapper.text()).toContain('Fehler beim Löschen: Der Eintrag wurde nicht gefunden.')
   })
 })
+
+describe('HomeView: Als Plan speichern', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    document.body.innerHTML = ''
+  })
+
+  async function saveAsPlan(response: unknown) {
+    const fetch = backend([workout(1, '2026-10-05')], { 'POST /plans/from-workout/1': response })
+    vi.stubGlobal('fetch', fetch)
+    const wrapper = mount(HomeView)
+    await flushPromises()
+    await wrapper
+      .findAll('button')
+      .find((b) => b.text() === 'Als Plan speichern')!
+      .trigger('click')
+    await flushPromises()
+    const field = document.body.querySelector<HTMLInputElement>('#plan-name')!
+    field.value = 'Push'
+    field.dispatchEvent(new Event('input'))
+    document.body.querySelector<HTMLElement>('[data-test="name-speichern"]')!.click()
+    await flushPromises()
+    return { wrapper, fetch }
+  }
+
+  it('schickt den Namen an das Backend', async () => {
+    const { wrapper, fetch } = await saveAsPlan(jsonResponse(201, { id: 1, name: 'Push' }))
+
+    const call = fetch.mock.calls.find(([url]) => url.endsWith('/plans/from-workout/1'))!
+    expect(JSON.parse(String(call[1]!.body))).toEqual({ name: 'Push' })
+    expect(wrapper.text()).not.toContain('Plan nicht gespeichert')
+  })
+
+  it('zeigt einen Fehler, wenn das Speichern scheitert', async () => {
+    const { wrapper } = await saveAsPlan(jsonResponse(429))
+
+    expect(wrapper.text()).toContain('Plan nicht gespeichert')
+  })
+})

@@ -3,7 +3,7 @@ import { createRouter, createWebHistory } from 'vue-router'
 import HomeView from '@/views/HomeView.vue'
 import LoginView from '@/views/LoginView.vue'
 import LoginCallbackView from '@/views/LoginCallbackView.vue'
-import PlaceholderView from '@/views/PlaceholderView.vue'
+import PlansView from '@/views/PlansView.vue'
 import ExercisesView from '@/views/ExercisesView.vue'
 import SettingsView from '@/views/SettingsView.vue'
 import { CALLBACK_PATH, isAuthenticated } from '@/auth/okta'
@@ -12,6 +12,8 @@ import { CALLBACK_PATH, isAuthenticated } from '@/auth/okta'
 declare module 'vue-router' {
   interface RouteMeta {
     requiresAuth?: boolean
+    // Vollbild ohne Navigation
+    bare?: boolean
     // Überschrift in der oberen Leiste
     title?: string
   }
@@ -28,15 +30,22 @@ const router = createRouter({
       meta: { requiresAuth: true, title: 'Training' },
     },
     {
+      path: '/training/live',
+      name: 'live',
+      component: () => import('@/views/LiveView.vue'),
+      meta: { requiresAuth: true, bare: true, title: 'Live-Training' },
+    },
+    {
       path: '/plans',
       name: 'plans',
-      component: PlaceholderView,
+      component: PlansView,
       meta: { requiresAuth: true, title: 'Pläne' },
     },
     {
       path: '/progress',
       name: 'progress',
-      component: PlaceholderView,
+      // erst beim Öffnen laden, die Diagramm-Bibliothek ist groß
+      component: () => import('@/views/ProgressView.vue'),
       meta: { requiresAuth: true, title: 'Fortschritt' },
     },
     {
@@ -71,6 +80,11 @@ router.beforeEach(async (to) => {
     return true
   }
   return { name: 'login', query: { redirect: to.fullPath } }
+})
+
+// Jede Seite bekommt ihren Namen in den Browser-Tab, auch für Screenreader.
+router.afterEach((to) => {
+  document.title = to.meta.title ? `${to.meta.title} · Fitness-Tracker` : 'Fitness-Tracker'
 })
 
 export default router

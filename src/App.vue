@@ -12,7 +12,7 @@ const ui = useUiStore()
 
 <template>
   <v-app>
-    <AppShell v-if="route.meta.requiresAuth" />
+    <AppShell v-if="route.meta.requiresAuth && !route.meta.bare" />
     <v-main>
       <div class="page">
         <v-alert v-if="ui.waking" type="info" variant="tonal" class="mb-4" role="status">

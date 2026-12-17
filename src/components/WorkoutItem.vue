@@ -16,6 +16,7 @@ const total = computed(() => volume(props.workout.sets))
 const emit = defineEmits<{
   edit: [id: number]
   delete: [id: number]
+  savePlan: [id: number]
 }>()
 
 // "2026-10-05" wird zu "Mo., 05.10.2026". Mit T00:00 gilt die Zeit am Ort, der Tag verschiebt sich nicht.
@@ -54,6 +55,7 @@ const formatWeight = (kg: number) => kg.toLocaleString('de-DE')
       <v-btn variant="outlined" @click="emit('edit', workout.id)">Bearbeiten</v-btn>
       <v-btn variant="text" color="error" @click="emit('delete', workout.id)">Löschen</v-btn>
     </div>
+    <v-btn variant="text" block @click="emit('savePlan', workout.id)">Als Plan speichern</v-btn>
   </v-card>
 </template>
 

@@ -4,7 +4,8 @@ import { computed, ref, watch } from 'vue'
 import { fetchRecommendation } from '@/api/recommendations'
 import type { Recommendation } from '@/types/workout'
 
-const props = defineProps<{ exerciseId: number }>()
+// readonly: nur anzeigen, ohne "Übernehmen"
+const props = defineProps<{ exerciseId: number; readonly?: boolean }>()
 
 const emit = defineEmits<{
   apply: [values: { weightKg: number; reps: number }]
@@ -62,7 +63,7 @@ function apply() {
       <p class="reason">
         {{ result.reason }} <span v-if="date">Stand: {{ date }}</span>
       </p>
-      <v-btn variant="outlined" size="small" @click="apply">Übernehmen</v-btn>
+      <v-btn v-if="!readonly" variant="outlined" size="small" @click="apply">Übernehmen</v-btn>
     </template>
     <p v-else class="reason">{{ result.reason }}</p>
   </aside>
