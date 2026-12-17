@@ -36,7 +36,8 @@ const router = createRouter({
     {
       path: '/progress',
       name: 'progress',
-      component: PlaceholderView,
+      // erst beim Öffnen laden, die Diagramm-Bibliothek ist groß
+      component: () => import('@/views/ProgressView.vue'),
       meta: { requiresAuth: true, title: 'Fortschritt' },
     },
     {

@@ -25,7 +25,8 @@ p {
 }
 
 .value {
-  font-size: 2rem;
+  /* kleiner auf schmalen Kacheln, damit Zahl und Einheit in einer Zeile bleiben */
+  font-size: clamp(1.375rem, 6.5vw, 2rem);
   font-weight: 800;
   overflow-wrap: anywhere;
 }
