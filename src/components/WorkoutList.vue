@@ -19,6 +19,7 @@ const { search, exerciseId, days, oldestFirst, exerciseOptions, shown, hasMore, 
 const emit = defineEmits<{
   edit: [id: number]
   delete: [id: number]
+  savePlan: [id: number]
 }>()
 </script>
 
@@ -66,6 +67,7 @@ const emit = defineEmits<{
         :workout="workout"
         @edit="emit('edit', $event)"
         @delete="emit('delete', $event)"
+        @save-plan="emit('savePlan', $event)"
       />
     </ul>
     <v-btn v-if="hasMore" variant="outlined" block class="mt-3" @click="showMore">Mehr laden</v-btn>

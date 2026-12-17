@@ -5,6 +5,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import RecommendationCard from './RecommendationCard.vue'
 import SetRow from './SetRow.vue'
+import type { PlanDraft } from '@/api/plans'
 import { createWorkout, updateWorkout } from '@/api/workouts'
 import { getUserId } from '@/auth/okta'
 import { clearDraft, loadDraft, saveDraft, type DraftSet } from '@/composables/draft'
@@ -20,6 +21,8 @@ const props = defineProps<{
   exercises: Exercise[]
   // Die Einheit, die bearbeitet wird. Fehlt sie, wird eine neue angelegt.
   workout?: Workout | null
+  // Vorbereitete Sätze aus einem gestarteten Plan
+  prefill?: PlanDraft | null
 }>()
 
 const emit = defineEmits<{
@@ -66,7 +69,15 @@ const sets = ref<Row[]>(
     ? props.workout.sets.map((s) =>
         newRow(s.exerciseId, formatNumber(s.weightKg), String(s.reps), s.warmup),
       )
-    : [newRow()],
+    : props.prefill
+      ? props.prefill.sets.map((s) =>
+          newRow(
+            s.exerciseId,
+            s.weightKg === null ? '' : formatNumber(s.weightKg),
+            s.reps === null ? '' : String(s.reps),
+          ),
+        )
+      : [newRow()],
 )
 
 const successMessage = ref('')

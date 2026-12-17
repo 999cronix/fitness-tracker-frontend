@@ -3,7 +3,7 @@ import { createRouter, createWebHistory } from 'vue-router'
 import HomeView from '@/views/HomeView.vue'
 import LoginView from '@/views/LoginView.vue'
 import LoginCallbackView from '@/views/LoginCallbackView.vue'
-import PlaceholderView from '@/views/PlaceholderView.vue'
+import PlansView from '@/views/PlansView.vue'
 import ExercisesView from '@/views/ExercisesView.vue'
 import SettingsView from '@/views/SettingsView.vue'
 import { CALLBACK_PATH, isAuthenticated } from '@/auth/okta'
@@ -30,7 +30,7 @@ const router = createRouter({
     {
       path: '/plans',
       name: 'plans',
-      component: PlaceholderView,
+      component: PlansView,
       meta: { requiresAuth: true, title: 'Pläne' },
     },
     {

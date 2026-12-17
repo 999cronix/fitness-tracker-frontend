@@ -323,3 +323,41 @@ describe('WorkoutForm', () => {
     ])
   })
 })
+
+describe('WorkoutForm mit Plan', () => {
+  it('füllt die Sätze aus dem gestarteten Plan vor', async () => {
+    const prefill = {
+      note: '',
+      sets: [
+        {
+          exerciseId: 1,
+          exerciseName: 'Bankdrücken',
+          weightKg: 62.5,
+          reps: 8,
+          warmup: false,
+          recommended: true,
+        },
+        {
+          exerciseId: 2,
+          exerciseName: 'Kniebeugen',
+          weightKg: null,
+          reps: null,
+          warmup: false,
+          recommended: false,
+        },
+      ],
+    }
+    const wrapper = mount(WorkoutForm, { props: { exercises, prefill } })
+    await flushPromises()
+
+    const values = wrapper
+      .findAll('fieldset')
+      .map((row) =>
+        row.findAll('input[type="text"]').map((i) => (i.element as HTMLInputElement).value),
+      )
+    expect(values).toEqual([
+      ['62,5', '8'],
+      ['', ''],
+    ])
+  })
+})

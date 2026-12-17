@@ -6,10 +6,13 @@ import WorkoutList from '@/components/WorkoutList.vue'
 import WorkoutForm from '@/components/WorkoutForm.vue'
 import WeekOverview from '@/components/WeekOverview.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
+import NameDialog from '@/components/NameDialog.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import ErrorState from '@/components/ErrorState.vue'
 import LoadingState from '@/components/LoadingState.vue'
+import { usePlanStartStore } from '@/stores/planStart'
 import { useUiStore } from '@/stores/ui'
+import { createPlanFromWorkout } from '@/api/plans'
 import { deleteWorkout, fetchWorkouts } from '@/api/workouts'
 import { fetchExercises } from '@/api/exercises'
 import type { Exercise, Workout } from '@/types/workout'
@@ -27,6 +30,25 @@ const deleteError = ref<string | null>(null)
 const editing = ref<Workout | null>(null)
 
 const ui = useUiStore()
+// Sätze eines gerade gestarteten Plans; nach dem Speichern oder Bearbeiten erledigt
+const prefill = ref(usePlanStartStore().take())
+// Training, aus dem gerade ein Plan gespeichert wird
+const planSource = ref<number | null>(null)
+
+async function savePlan(name: string) {
+  const id = planSource.value
+  if (id === null) return
+  planSource.value = null
+  deleteError.value = null
+  planError.value = ''
+  try {
+    await createPlanFromWorkout(id, name)
+    ui.notify(`Plan „${name}“ gespeichert.`)
+  } catch (err) {
+    planError.value = err instanceof Error ? err.message : 'Unbekannter Fehler'
+  }
+}
+const planError = ref('')
 // Die Einheit, für die gerade nach dem Löschen gefragt wird
 const deleteId = ref<number | null>(null)
 
@@ -67,6 +89,7 @@ function onExerciseCreated(exercise: Exercise) {
 }
 
 function onCreated(workout: Workout) {
+  prefill.value = null
   workouts.value = sortNewestFirst([workout, ...workouts.value])
 }
 
@@ -76,6 +99,7 @@ function onUpdated(workout: Workout) {
 }
 
 function onEdit(id: number) {
+  prefill.value = null
   editing.value = workouts.value.find((w) => w.id === id) ?? null
   // Das Formular steht oben. Ohne Scrollen sähe man nach dem Klick nichts passieren.
   window.scrollTo?.({ top: 0, behavior: 'smooth' })
@@ -109,6 +133,7 @@ async function confirmDelete() {
     :key="editing?.id ?? 'neu'"
     :exercises="exercises"
     :workout="editing"
+    :prefill="prefill"
     @created="onCreated"
     @updated="onUpdated"
     @exercise-created="onExerciseCreated"
@@ -116,6 +141,7 @@ async function confirmDelete() {
   />
   <!-- Eigene Zeile vor der v-if-Kette, damit v-else unten weiter zur Kette gehört. -->
   <p v-if="deleteError" role="alert">Fehler beim Löschen: {{ deleteError }}</p>
+  <p v-if="planError" role="alert">Plan nicht gespeichert: {{ planError }}</p>
   <LoadingState v-if="loading" text="Lade Trainings..." />
   <ErrorState v-else-if="error" :message="error" @retry="load" />
   <EmptyState
@@ -124,12 +150,25 @@ async function confirmDelete() {
     action="Erstes Training eintragen"
     @action="focusForm"
   />
-  <WorkoutList v-else :workouts="workouts" @edit="onEdit" @delete="deleteId = $event" />
+  <WorkoutList
+    v-else
+    :workouts="workouts"
+    @edit="onEdit"
+    @delete="deleteId = $event"
+    @save-plan="planSource = $event"
+  />
 
   <!-- Am Handy immer erreichbar, auch wenn man weit unten in der Liste ist -->
   <div v-if="!loading && !error && !editing" class="start">
     <v-btn color="primary" size="large" block @click="focusForm">Training starten</v-btn>
   </div>
+
+  <NameDialog
+    :model-value="planSource !== null"
+    title="Als Plan speichern"
+    @update:model-value="planSource = null"
+    @confirm="savePlan"
+  />
 
   <ConfirmDialog
     :model-value="deleteId !== null"
