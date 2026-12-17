@@ -175,3 +175,54 @@ describe('PlansView', () => {
     expect(wrapper.text()).toContain('Noch keine Pläne')
   })
 })
+
+describe('PlansView: Fehler', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    push.mockReset()
+    vi.mocked(fetchPlans).mockResolvedValue([structuredClone(plan)])
+  })
+  afterEach(() => {
+    document.body.innerHTML = ''
+  })
+
+  it.each([
+    ['Training starten', () => vi.mocked(startPlan).mockRejectedValueOnce(new Error('offline'))],
+    ['Bearbeiten', () => vi.mocked(fetchExercises).mockRejectedValueOnce(new Error('offline'))],
+  ])('meldet einen Fehler bei "%s"', async (button, fail) => {
+    fail()
+    const wrapper = await open()
+    await click(wrapper, button)
+
+    expect(wrapper.text()).toContain('offline')
+    expect(push).not.toHaveBeenCalled()
+  })
+
+  it('behält den Plan, wenn das Löschen scheitert', async () => {
+    vi.mocked(deletePlan).mockRejectedValueOnce(new Error('offline'))
+    const wrapper = await open()
+    await click(wrapper, 'Löschen')
+    await press('[data-test="bestaetigen"]')
+
+    expect(wrapper.text()).toContain('offline')
+    expect(wrapper.text()).toContain('Push')
+  })
+
+  it('lässt den Editor offen, wenn das Speichern scheitert', async () => {
+    vi.mocked(savePlan).mockRejectedValueOnce(new Error('offline'))
+    const wrapper = await open()
+    await click(wrapper, 'Bearbeiten')
+    await press('[data-test="plan-speichern"]')
+
+    expect(document.body.textContent).toContain('offline')
+    expect(document.body.querySelector('#plan-name')).not.toBeNull()
+  })
+
+  it('startet im Live-Modus', async () => {
+    vi.mocked(startPlan).mockResolvedValueOnce(draft)
+    const wrapper = await open()
+    await click(wrapper, 'Im Live-Modus')
+
+    expect(push).toHaveBeenCalledWith('/training/live')
+  })
+})

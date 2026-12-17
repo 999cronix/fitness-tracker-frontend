@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import LiveView from '../LiveView.vue'
 import { fetchExercises } from '@/api/exercises'
+import { fetchRecommendation } from '@/api/recommendations'
 import { createWorkout } from '@/api/workouts'
 import { usePlanStartStore } from '@/stores/planStart'
 
@@ -92,5 +93,45 @@ describe('LiveView', () => {
 
     expect(wrapper.text()).toContain('Übungen nicht geladen: offline')
     expect(wrapper.find('#live-exercise').exists()).toBe(false)
+  })
+
+  it('fügt eine Übung mit der Empfehlung als Startwert hinzu und entfernt sie wieder', async () => {
+    vi.mocked(fetchExercises).mockResolvedValueOnce([
+      { id: 2, name: 'Rudern', category: 'BACK', custom: false },
+    ])
+    vi.mocked(fetchRecommendation).mockResolvedValueOnce({ weightKg: 42.5, targetReps: 9 } as never)
+    const wrapper = await open()
+
+    await wrapper.get('#live-exercise').setValue(2)
+    await flushPromises()
+
+    expect(wrapper.get('h1').text()).toBe('Rudern')
+    expect((wrapper.get('#live-weight').element as HTMLInputElement).value).toBe('42,5')
+    expect((wrapper.get('#live-reps').element as HTMLInputElement).value).toBe('9')
+
+    await click(wrapper, 'Satz entfernen')
+    expect(wrapper.get('h1').text()).toBe('Bankdrücken')
+  })
+
+  it('ändert Werte mit den Knöpfen und verlangt gültige Zahlen', async () => {
+    const wrapper = await open()
+    await wrapper.get('[aria-label="Gewicht in kg erhöhen"]').trigger('click')
+    expect((wrapper.get('#live-weight').element as HTMLInputElement).value).toBe('62,5')
+
+    await wrapper.get('#live-reps').setValue('')
+    await click(wrapper, 'Satz abschließen')
+
+    expect(wrapper.text()).toContain('Bitte Gewicht')
+  })
+
+  it('verwirft das Training nach Rückfrage', async () => {
+    const wrapper = await open()
+    await click(wrapper, 'Abbrechen')
+    document.body.querySelector<HTMLElement>('[data-test="bestaetigen"]')!.click()
+    await flushPromises()
+
+    expect(localStorage.getItem('fitness-live:v1:u1')).toBeNull()
+    expect(push).toHaveBeenCalledWith('/')
+    document.body.innerHTML = ''
   })
 })

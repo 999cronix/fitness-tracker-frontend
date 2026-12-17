@@ -1,5 +1,7 @@
 # Fitness-Tracker Frontend
 
+[![CI](https://github.com/999cronix/fitness-tracker-frontend/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/999cronix/fitness-tracker-frontend/actions/workflows/ci.yml)
+
 Das Frontend für unseren Fitness-Tracker, gebaut mit Vue 3 und TypeScript. Nach der Anmeldung mit Okta trägt man Trainingseinheiten mit mehreren Sätzen ein (Übung aus dem Katalog, Gewicht, Wiederholungen), sieht sie als Liste und kann sie bearbeiten und löschen. Jeder Nutzer sieht nur seine eigenen Trainings.
 
 Projekt im Modul Webtechnologien (Prof. Dr. Arif Wider, Übungsgruppe 1, HTW Berlin).
@@ -87,6 +89,12 @@ Danach ist die App unter http://localhost:5173/ erreichbar.
 | `npm run format`    | Code formatieren mit Prettier                |
 
 Bei jedem Push und Pull Request auf `main` laufen Lint, Tests und Build automatisch mit GitHub Actions (`.github/workflows/ci.yml`).
+
+## Tests und Abdeckung
+
+`npm run coverage` führt alle Tests aus und zeigt die Abdeckung. Die Musterseite `/design` und `main.ts` zählen nicht mit.
+
+Stand 17.12.2026: 201 Tests, 93 % der Zeilen und 89 % der Verzweigungen abgedeckt.
 
 ## Aufbau
 
