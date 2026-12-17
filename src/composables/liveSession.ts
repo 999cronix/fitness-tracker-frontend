@@ -36,6 +36,14 @@ function load(userId: string): Saved | null {
   }
 }
 
+export function clearLiveSession(userId: string): void {
+  try {
+    localStorage.removeItem(storageKey(userId))
+  } catch {
+    // Ohne Speicher gibt es nichts zu löschen.
+  }
+}
+
 export const hasLiveSession = (userId: string) => (load(userId)?.sets.length ?? 0) > 0
 
 export function isValidSet(set: LiveSet): boolean {

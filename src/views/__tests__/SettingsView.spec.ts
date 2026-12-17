@@ -1,11 +1,16 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import SettingsView from '../SettingsView.vue'
-import { fetchSettings, saveSettings } from '@/api/settings'
+import { deleteMyData, fetchSettings, saveSettings } from '@/api/settings'
 
 vi.mock('@/api/settings', () => ({
   fetchSettings: vi.fn<() => Promise<unknown>>(),
   saveSettings: vi.fn<() => Promise<unknown>>(),
+  deleteMyData: vi.fn<() => Promise<unknown>>(),
+}))
+vi.mock('@/auth/okta', () => ({
+  getUserId: async () => 'u1',
+  getUserName: async () => 'Alex Beispiel',
 }))
 
 const load = vi.mocked(fetchSettings)
@@ -53,5 +58,45 @@ describe('SettingsView', () => {
     load.mockRejectedValue(new Error('404'))
     const wrapper = await open()
     expect(wrapper.find('#weekly-goal').exists()).toBe(false)
+  })
+
+  const inBody = (selector: string) => document.body.querySelector<HTMLElement>(selector)!
+
+  async function openDialog(word: string) {
+    const wrapper = await open()
+    await wrapper.get('[data-test="daten-loeschen"]').trigger('click')
+    await flushPromises()
+    const field = inBody('#delete-word') as HTMLInputElement
+    field.value = word
+    field.dispatchEvent(new Event('input'))
+    await flushPromises()
+    inBody('[data-test="bestaetigen"]').click()
+    await flushPromises()
+    return wrapper
+  }
+
+  it('zeigt den Namen', async () => {
+    const wrapper = await open()
+    expect(wrapper.text()).toContain('Alex Beispiel')
+  })
+
+  it('löscht ohne das Wort LÖSCHEN nichts', async () => {
+    vi.mocked(deleteMyData).mockReset()
+    await openDialog('löschen')
+
+    expect(deleteMyData).not.toHaveBeenCalled()
+    document.body.innerHTML = ''
+  })
+
+  it('löscht mit dem Wort alles, auch Entwurf und Live-Training im Browser', async () => {
+    vi.mocked(deleteMyData).mockReset().mockResolvedValue(undefined)
+    localStorage.setItem('fitness-draft:u1', '{}')
+    localStorage.setItem('fitness-live:v1:u1', '{}')
+    await openDialog('LÖSCHEN')
+
+    expect(deleteMyData).toHaveBeenCalledOnce()
+    expect(localStorage.getItem('fitness-draft:u1')).toBeNull()
+    expect(localStorage.getItem('fitness-live:v1:u1')).toBeNull()
+    document.body.innerHTML = ''
   })
 })
