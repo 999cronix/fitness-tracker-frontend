@@ -4,6 +4,7 @@
 import { ref, onMounted } from 'vue'
 import WorkoutList from '@/components/WorkoutList.vue'
 import WorkoutForm from '@/components/WorkoutForm.vue'
+import WeekOverview from '@/components/WeekOverview.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import ErrorState from '@/components/ErrorState.vue'
@@ -48,7 +49,9 @@ async function load() {
 onMounted(load)
 
 function focusForm() {
-  document.getElementById('workout-date')?.focus()
+  const field = document.getElementById('workout-date')
+  field?.scrollIntoView?.({ behavior: 'smooth', block: 'center' })
+  field?.focus({ preventScroll: true })
 }
 
 // Sortiert wie das Backend: neuestes Datum zuerst, bei gleichem Datum die zuletzt angelegte Einheit.
@@ -98,6 +101,7 @@ async function confirmDelete() {
 </script>
 
 <template>
+  <WeekOverview v-if="!loading && !error" :version="workouts" />
   <!-- Das Formular erscheint erst nach dem Laden, weil es die Übungen für das Auswahlfeld braucht. -->
   <!-- :key startet das Formular neu, wenn eine andere Einheit bearbeitet wird oder das Bearbeiten endet. -->
   <WorkoutForm
@@ -122,6 +126,11 @@ async function confirmDelete() {
   />
   <WorkoutList v-else :workouts="workouts" @edit="onEdit" @delete="deleteId = $event" />
 
+  <!-- Am Handy immer erreichbar, auch wenn man weit unten in der Liste ist -->
+  <div v-if="!loading && !error && !editing" class="start">
+    <v-btn color="primary" size="large" block @click="focusForm">Training starten</v-btn>
+  </div>
+
   <ConfirmDialog
     :model-value="deleteId !== null"
     title="Training löschen?"
@@ -131,3 +140,19 @@ async function confirmDelete() {
     @confirm="confirmDelete"
   />
 </template>
+
+<style scoped>
+.start {
+  position: sticky;
+  /* über der unteren Navigation */
+  bottom: calc(var(--v-layout-bottom, 0px) + var(--space-3));
+  z-index: 1;
+  padding-block: var(--space-3);
+}
+
+@media (width >= 600px) {
+  .start {
+    display: none;
+  }
+}
+</style>
