@@ -2,35 +2,70 @@
 
 [![CI](https://github.com/999cronix/fitness-tracker-frontend/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/999cronix/fitness-tracker-frontend/actions/workflows/ci.yml)
 
-Das Frontend für unseren Fitness-Tracker, gebaut mit Vue 3 und TypeScript. Nach der Anmeldung mit Okta trägt man Trainingseinheiten mit mehreren Sätzen ein (Übung aus dem Katalog, Gewicht, Wiederholungen), sieht sie als Liste und kann sie bearbeiten und löschen. Jeder Nutzer sieht nur seine eigenen Trainings.
+Ein Trainingstagebuch für das Gym: Sätze mit Gewicht und Wiederholungen erfassen, am Handy auch live während des Trainings. Die App sagt per nachvollziehbarer Formel, welches Gewicht beim nächsten Mal dran ist. Fortschritt, Wochenziel und Trainingspläne zeigen, ob man dranbleibt.
 
 Projekt im Modul Webtechnologien (Prof. Dr. Arif Wider, Übungsgruppe 1, HTW Berlin).
+
+## Online
+
+- App: https://fitness-tracker-frontend-otf9.onrender.com
+- Backend-API: https://fitness-tracker-backend-3hpk.onrender.com
+
+Beide laufen auf Render. Nach einer Pause schläft der kostenlose Server; die erste Anfrage dauert dann rund eine Minute, die App zeigt so lange einen Hinweis.
+
+## Bedienung
+
+**Anmelden:** „Mit Okta anmelden“ führt zur Anmeldeseite von Okta, dort kann man sich auch registrieren. Abmelden geht über das Konto-Symbol oben rechts.
+
+**Training eintragen** (Seite „Training“)
+
+1. „Training starten“ oder direkt das Formular „Neues Training“ benutzen.
+2. Je Satz Übung, Gewicht und Wiederholungen eintragen. „Duplizieren“ kopiert einen Satz, „Aufwärmsatz“ nimmt ihn aus Auswertung und Empfehlung heraus.
+3. „Speichern“. Ein nicht gespeicherter Entwurf bleibt auch nach dem Neuladen erhalten.
+
+In der Liste darunter kann man suchen, filtern, bearbeiten und löschen.
+
+**Live-Modus:** „Live-Modus“ starten, Satz für Satz mit „Satz abschließen“ abhaken. Danach läuft der Pausentimer (30 bis 300 Sekunden). „Training beenden“ speichert alles als normales Training.
+
+**Empfehlung:** Unter der gewählten Übung steht Gewicht und Wiederholungen für heute mit Begründung. „Übernehmen“ trägt beides ein.
+
+**Pläne:** Auf „Pläne“ mit „Neuer Plan“ anlegen oder an einem Training „Als Plan speichern“ wählen. „Training starten“ füllt das Formular vor, „Im Live-Modus“ startet direkt live.
+
+**Fortschritt:** Übung und Zeitraum wählen. Die Kacheln schalten das Diagramm um; zu einer Übung gibt es den Verlauf als Tabelle.
+
+**Übungen:** Eigene Übungen anlegen und löschen und je Übung mit „Ändern“ den Wiederholungsbereich festlegen.
+
+**Einstellungen:** Darstellung (Dunkel, Hell, wie das Gerät), Wochenziel (1 bis 7) und „Alle meine Daten löschen“.
+
+Die Formel der Empfehlung mit Quellen und ehrlicher Einordnung steht im [README des Backends](https://github.com/999cronix/fitness-tracker#wie-die-empfehlung-berechnet-wird).
+
+## Deine Daten
+
+- **In der Datenbank:** die Nutzer-ID von Okta (kein Name, keine E-Mail, kein Passwort), das Wochenziel und was du selbst einträgst: Trainings, Pläne, eigene Übungen und Wiederholungsbereiche.
+- **Im Browser:** die Anmeldung, der Entwurf eines Trainings, das laufende Live-Training, die Darstellung und die Pausenlänge.
+- **Bei Okta:** das Konto mit E-Mail und Name.
+- **Löschen:** Einstellungen → „Alle meine Daten löschen“ entfernt alle selbst eingetragenen Daten. Das Konto bei Okta bleibt.
+
+Die App ist ein Studienprojekt. Die Empfehlung ersetzt keine Beratung durch Trainer oder Arzt.
+
+## Architektur
+
+```mermaid
+flowchart LR
+    B["Browser<br/>Vue 3 + Vuetify"] -- "Anmeldung" --> O["Okta"]
+    B -- "JSON mit Token (HTTPS)" --> S["Spring Boot<br/>Controller → Service → Repository"]
+    S -- "Token prüfen" --> O
+    S --> D[("PostgreSQL<br/>Flyway")]
+```
 
 ## Team
 
 - [999cronix](https://github.com/999cronix)
 - [JustinM27](https://github.com/JustinM27)
 
-## Online
-
-- Frontend: https://fitness-tracker-frontend-otf9.onrender.com
-- Backend-API: https://fitness-tracker-backend-3hpk.onrender.com
-
-Beide laufen auf Render. Das Backend speichert die Daten in einer PostgreSQL-Datenbank auf Render.
-
 ## Backend
 
-Das Spring-Boot-Backend liegt in einem eigenen Repo: https://github.com/999cronix/fitness-tracker. Dort steht auch die vollständige API.
-
-Das Frontend nutzt:
-
-| Aufruf | Wofür |
-|---|---|
-| `GET /workouts` | eigene Trainings mit Sätzen laden, neueste zuerst |
-| `POST /workouts` | neues Training anlegen |
-| `PUT /workouts/{id}` | Training bearbeiten (Datum, Notiz und alle Sätze werden ersetzt) |
-| `DELETE /workouts/{id}` | Training löschen; es verschwindet erst aus der Liste, wenn das Backend zustimmt |
-| `GET /exercises` | Übungen für das Auswahlfeld |
+Das Spring-Boot-Backend liegt in einem eigenen Repo: https://github.com/999cronix/fitness-tracker. Dort stehen die vollständige API, das Datenmodell und die Formel der Empfehlung mit Quellen.
 
 Jede Anfrage schickt das Okta-Token im Header `Authorization: Bearer ...` mit (siehe `src/api/http.ts`). Ohne gültiges Token antwortet das Backend mit 401.
 
@@ -98,21 +133,11 @@ Stand 17.12.2026: 201 Tests, 93 % der Zeilen und 89 % der Verzweigungen abgedeck
 
 ## Aufbau
 
-- `src/auth/okta.ts`: Anmeldung mit Okta (anmelden, abmelden, Token, Name). Alle Zugriffe auf das Okta-SDK laufen hier
-- `src/router/index.ts`: Routen `/`, `/login` und `/login/callback`; ein Guard schickt nicht angemeldete Nutzer zu `/login`
-- `src/api/http.ts`: gemeinsamer `fetch`-Aufruf mit Token und deutschen Fehlermeldungen
-- `src/api/workouts.ts`, `src/api/exercises.ts`: die Aufrufe der einzelnen Routen
-- `src/types/workout.ts`: Typen `Workout`, `WorkoutSet`, `Exercise` und die Eingabetypen
-- `src/views/HomeView.vue`: Startseite; lädt Trainings und Übungen, zeigt Formular und Liste, steuert Bearbeiten und Löschen
-- `src/views/LoginView.vue`, `src/views/LoginCallbackView.vue`: Anmeldung
-- `src/components/WorkoutForm.vue`: Formular mit beliebig vielen Sätzen (bis 50); legt an oder bearbeitet
-- `src/components/WorkoutList.vue`, `src/components/WorkoutItem.vue`: Liste der Trainings mit Buttons „Bearbeiten“ und „Löschen“
-- `src/test/fixtures.ts`: Beispieldaten für die Tests
-
-## Geplant
-
-- Milestone 3 (erledigt): Daten per `GET /workouts` vom Backend laden, Deployment auf Render
-- Milestone 4 (erledigt): Datenbank und `POST`-Route, Formular zum Anlegen neuer Einträge
-- Erledigt: Löschen, GitHub Actions
-- Erledigt (Branch `feature/accounts-datenmodell`): Anmeldung mit Okta, Trainings mit mehreren Sätzen, Bearbeiten, Übungsauswahl
-- Als Nächstes: eigene Übungen anlegen, Körpergewicht, Cardio, Dashboard, Design
+- `src/views/`: eine Datei je Seite (Training, Live, Pläne, Fortschritt, Übungen, Einstellungen, Anmeldung)
+- `src/components/`: Bausteine wie Formular, Liste, Diagramm, Ring und Dialoge
+- `src/composables/`: Logik ohne Oberfläche (Entwurf, Live-Training, Pausentimer, Filter)
+- `src/api/`: alle Aufrufe ans Backend, gemeinsam über `http.ts`
+- `src/stores/`: Pinia für das, was mehrere Seiten brauchen
+- `src/auth/okta.ts`: Anmeldung; alle Zugriffe auf das Okta-SDK laufen hier
+- `src/router/index.ts`: Routen; ein Guard schickt nicht angemeldete Nutzer zu `/login`
+- `src/theme/palette.ts`: alle Farben, mit Kontrast-Test
