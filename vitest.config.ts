@@ -7,6 +7,8 @@ export default mergeConfig(
   defineConfig({
     test: {
       environment: 'jsdom',
+      // Die Tests laufen ohne Okta, auch wenn lokal eine .env.local mit echten Werten liegt.
+      env: { VITE_OKTA_ISSUER: '', VITE_OKTA_CLIENT_ID: '' },
       coverage: {
         include: ['src/**/*.{ts,vue}'],
         // Die Musterseite gibt es nur in der Entwicklung, main.ts startet nur die App.
